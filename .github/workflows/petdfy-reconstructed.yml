@@ -1,0 +1,185 @@
+name: Build PetDFY Reconstructed DEB
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Full 40-character commit SHA in the private reconstruction repository'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: petdfy-reconstructed-${{ inputs.source_ref }}
+  cancel-in-progress: false
+
+env:
+  SOURCE_REPOSITORY: taikulayyds/petdfyvoice-reconstructed-buildable-20261128
+  SOURCE_REF: ${{ inputs.source_ref }}
+
+jobs:
+  prepare:
+    if: ${{ github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      delivery_tag: ${{ steps.delivery.outputs.tag }}
+    steps:
+      - name: Verify exact private source and create private draft delivery
+        id: delivery
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REF" =~ ^[0-9a-f]{40}$ ]]
+          test -n "$GH_TOKEN"
+          test "$(gh api "repos/$SOURCE_REPOSITORY" --jq .private)" = true
+          test "$(gh api "repos/$SOURCE_REPOSITORY/commits/$SOURCE_REF" --jq .sha)" = "$SOURCE_REF"
+          tag="reconstructed-${GITHUB_RUN_ID}-${SOURCE_REF:0:12}"
+          if ! gh release view "$tag" --repo "$SOURCE_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$SOURCE_REPOSITORY" --target "$SOURCE_REF" \
+              --draft --prerelease --latest=false \
+              --title "Reconstruction build ${GITHUB_RUN_ID}" \
+              --notes "Private test outputs only. Source: $SOURCE_REF. No device validation or automatic installation."
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    runs-on: macos-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: rootless
+            theos_repository: theos/theos
+            theos_commit: 8167f59de02fd32cf45b16bfcb1330dfa5c9974c
+          - scheme: roothide
+            theos_repository: roothide/theos
+            theos_commit: 958fea4f779943505b15b93c88bb4db8d97b346d
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      SCHEME: ${{ matrix.scheme }}
+      DELIVERY_TAG: ${{ needs.prepare.outputs.delivery_tag }}
+    steps:
+      - name: Checkout exact private reconstruction source
+        uses: actions/checkout@v4
+        with:
+          repository: taikulayyds/petdfyvoice-reconstructed-buildable-20261128
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.SOURCE_REPO_TOKEN }}
+          persist-credentials: false
+          show-progress: false
+      - name: Initialize isolated build paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_REF"
+          mkdir -p "$RUNNER_TEMP/petdfy-reconstructed-delivery"
+          {
+            echo "THEOS=$RUNNER_TEMP/petdfy-reconstructed-theos"
+            echo "DELIVERY_DIR=$RUNNER_TEMP/petdfy-reconstructed-delivery"
+          } >> "$GITHUB_ENV"
+      - name: Check source offline with private diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            python3 tests/check_project.py
+            python3 scripts/generate_tools.py --check
+          } > "$DELIVERY_DIR/$SCHEME-source-check.log" 2>&1 || {
+            echo 'Source checks failed; diagnostics will be uploaded to the private draft.'
+            exit 1
+          }
+      - name: Install build utilities only
+        run: |
+          brew install make ldid dpkg
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+      - name: Fetch pinned Theos and recursively pinned submodules
+        env:
+          THEOS_REPOSITORY: ${{ matrix.theos_repository }}
+          THEOS_COMMIT: ${{ matrix.theos_commit }}
+        run: |
+          git init "$THEOS"
+          git -C "$THEOS" remote add origin "https://github.com/$THEOS_REPOSITORY.git"
+          git -C "$THEOS" fetch --depth 1 origin "$THEOS_COMMIT"
+          git -C "$THEOS" checkout --detach FETCH_HEAD
+          git -C "$THEOS" submodule update --init --recursive --depth 1
+      - name: Discover licensed Xcode SDK and require both architectures
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_path="$(xcrun --sdk iphoneos --show-sdk-path)"
+          sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
+          clang_path="$(xcrun --sdk iphoneos --find clang)"
+          mkdir -p "$THEOS/sdks"
+          ln -s "$sdk_path" "$THEOS/sdks/iPhoneOS${sdk_version}.sdk"
+          printf 'int petdfy_reconstructed_arch_probe(void) { return 0; }\n' > "$RUNNER_TEMP/petdfy-reconstructed-probe.c"
+          for arch in arm64 arm64e; do
+            "$clang_path" -target "$arch-apple-ios16.0" -isysroot "$sdk_path" \
+              -c "$RUNNER_TEMP/petdfy-reconstructed-probe.c" -o "$RUNNER_TEMP/petdfy-reconstructed-$arch.o"
+          done
+          {
+            echo "DFYPETRECONSTRUCTED_SDK_VERSION=$sdk_version"
+            echo "DFYPETRECONSTRUCTED_SDK_PATH=$sdk_path"
+            echo "DFYPETRECONSTRUCTED_CLANG=$clang_path"
+            echo "DFYPETRECONSTRUCTED_ARCHS=arm64 arm64e"
+            echo "ARCHS=arm64 arm64e"
+            echo "DFYPETRECONSTRUCTED_SCHEME=$SCHEME"
+          } >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcrun clang --version
+      - name: Run production transport fixture on macOS Foundation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/check_provider_transport.py --require-native \
+            > "$DELIVERY_DIR/$SCHEME-transport-fixture.log" 2>&1 || {
+            echo 'Native transport fixture failed; diagnostics will remain private.'
+            exit 1
+          }
+      - name: Syntax-check both HID discovery branches without device execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh scripts/syntax_check.sh > "$DELIVERY_DIR/$SCHEME-sdk-syntax.log" 2>&1 || {
+            echo 'SDK syntax check failed; diagnostics will remain private.'
+            exit 1
+          }
+      - name: Compile and package without installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh build.sh "$SCHEME" > "$DELIVERY_DIR/$SCHEME-theos-build.log" 2>&1 || {
+            echo 'Theos build failed; diagnostics will remain private.'
+            exit 1
+          }
+      - name: Inspect real DEBs and record source-bound checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tests/check_package.py --scheme "$SCHEME" --source-sha "$SOURCE_REF" \
+            --run-id "$GITHUB_RUN_ID" --output "$DELIVERY_DIR/$SCHEME-package-evidence.json" \
+            packages/*.deb > "$DELIVERY_DIR/$SCHEME-package-check.log" 2>&1 || {
+            echo 'Package inspection failed; diagnostics will remain private.'
+            exit 1
+          }
+          cp packages/*.deb "$DELIVERY_DIR/"
+          (cd "$DELIVERY_DIR" && shasum -a 256 ./*.deb) > "$DELIVERY_DIR/$SCHEME-SHA256SUMS.txt"
+          echo 'Compilation, package inspection and private-output staging passed.'
+      - name: Upload packages and diagnostics to the private draft only
+        if: ${{ always() && env.DELIVERY_DIR != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$SOURCE_REPOSITORY" --jq .private)" = true
+          for file in "$DELIVERY_DIR"/*; do
+            test -f "$file" || continue
+            gh release upload "$DELIVERY_TAG" "$file" --repo "$SOURCE_REPOSITORY" --clobber
+          done

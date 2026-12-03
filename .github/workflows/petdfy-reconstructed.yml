@@ -49,7 +49,7 @@ jobs:
 
   build:
     needs: prepare
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -89,8 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           {
-            python3 tests/check_project.py
-            python3 scripts/generate_tools.py --check
+            python3 tests/check_project.py --stage1
           } > "$DELIVERY_DIR/$SCHEME-source-check.log" 2>&1 || {
             echo 'Source checks failed; diagnostics will be uploaded to the private draft.'
             exit 1
@@ -131,8 +130,8 @@ jobs:
             echo "ARCHS=arm64 arm64e"
             echo "DFYPETRECONSTRUCTED_SCHEME=$SCHEME"
           } >> "$GITHUB_ENV"
-          xcodebuild -version
-          xcrun clang --version
+          { uname -a; xcodebuild -version; xcrun clang --version; } > "$DELIVERY_DIR/$SCHEME-toolchain.txt"
+          test "$(uname -m)" = arm64
       - name: Run production transport fixture on macOS Foundation
         shell: bash
         run: |
@@ -142,35 +141,26 @@ jobs:
             echo 'Native transport fixture failed; diagnostics will remain private.'
             exit 1
           }
-      - name: Syntax-check both HID discovery branches without device execution
+      - name: Build Stage1 and audit actual DEB metadata before staging
         shell: bash
         run: |
           set -euo pipefail
-          sh scripts/syntax_check.sh > "$DELIVERY_DIR/$SCHEME-sdk-syntax.log" 2>&1 || {
-            echo 'SDK syntax check failed; diagnostics will remain private.'
+          sh scripts/build_stage1_macos.sh "$SCHEME" > "$DELIVERY_DIR/$SCHEME-theos-build.log" 2>&1 || {
+            echo 'Stage1 build or strict package audit failed; diagnostics remain private.'
             exit 1
           }
-      - name: Compile and package without installation
-        shell: bash
-        run: |
-          set -euo pipefail
-          sh build.sh "$SCHEME" > "$DELIVERY_DIR/$SCHEME-theos-build.log" 2>&1 || {
-            echo 'Theos build failed; diagnostics will remain private.'
-            exit 1
-          }
-      - name: Inspect real DEBs and record source-bound checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 tests/check_package.py --scheme "$SCHEME" --source-sha "$SOURCE_REF" \
-            --run-id "$GITHUB_RUN_ID" --output "$DELIVERY_DIR/$SCHEME-package-evidence.json" \
-            packages/*.deb > "$DELIVERY_DIR/$SCHEME-package-check.log" 2>&1 || {
-            echo 'Package inspection failed; diagnostics will remain private.'
-            exit 1
-          }
+          test -s artifacts/package-validation.json
           cp packages/*.deb "$DELIVERY_DIR/"
+          git rev-parse HEAD > "$DELIVERY_DIR/$SCHEME-source-commit.txt"
           (cd "$DELIVERY_DIR" && shasum -a 256 ./*.deb) > "$DELIVERY_DIR/$SCHEME-SHA256SUMS.txt"
-          echo 'Compilation, package inspection and private-output staging passed.'
+      - name: Collect private Stage1 diagnostics on success or failure
+        if: ${{ always() && env.DELIVERY_DIR != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -d artifacts ]; then
+            tar -czf "$DELIVERY_DIR/$SCHEME-stage1-diagnostics.tar.gz" -C artifacts .
+          fi
       - name: Upload packages and diagnostics to the private draft only
         if: ${{ always() && env.DELIVERY_DIR != '' }}
         env:

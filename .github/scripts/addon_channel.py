@@ -133,7 +133,7 @@ def classify_native_failure(project,log_path):
     script=pathlib.Path(project)/'scripts/run_native_gui.py'
     try:
         if hashlib.sha256(script.read_bytes()).hexdigest()!='43d60e5ed0c5658a2bde3fd9d0ddf45dfc442ede5b5392e5164e22114901ee48': return 'native-fixture'
-        if hashlib.sha256((pathlib.Path(project)/'preferences/tests/native_gui/main.m').read_bytes()).hexdigest()!='f867cc84074bd3e314d74d1bfbced2278d628af8cc7ac04f59b2fd3b68c1fe1c': return 'native-fixture'
+        if hashlib.sha256((pathlib.Path(project)/'preferences/tests/native_gui/main.m').read_bytes()).hexdigest()!='51d871858633478f21053c6c540281aace62b8fe25c2a8757d1a36369b7d84f7': return 'native-fixture'
         evidence=pathlib.Path(project)/'artifacts/native-result-diagnostic.json'
         if evidence.exists() or evidence.is_symlink():
             if evidence.is_symlink() or not evidence.is_file() or evidence.stat().st_size>256: return 'native-fixture'

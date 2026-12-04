@@ -57,7 +57,7 @@ class BoundaryTests(unittest.TestCase):
             harness=project/'preferences/tests/native_gui/main.m';harness.parent.mkdir(parents=True);harness.write_text('synthetic fixed harness')
             log=project/'private.log'; log.write_text('Traceback private detail\n  File "/runner/run_native_gui.py", line 55, in main\n'+SECRET)
             with patch.object(c.hashlib,'sha256') as digest:
-                digest.return_value.hexdigest.side_effect=['43d60e5ed0c5658a2bde3fd9d0ddf45dfc442ede5b5392e5164e22114901ee48', 'f867cc84074bd3e314d74d1bfbced2278d628af8cc7ac04f59b2fd3b68c1fe1c']
+                digest.return_value.hexdigest.side_effect=['43d60e5ed0c5658a2bde3fd9d0ddf45dfc442ede5b5392e5164e22114901ee48', '51d871858633478f21053c6c540281aace62b8fe25c2a8757d1a36369b7d84f7']
                 self.assertEqual(c.classify_native_failure(project,log),'native-runtime-unavailable')
             log.write_text('Traceback private detail\n'+SECRET)
             self.assertEqual(c.classify_native_failure(project,log),'native-fixture')

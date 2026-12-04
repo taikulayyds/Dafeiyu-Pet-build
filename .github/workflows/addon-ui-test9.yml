@@ -1,0 +1,98 @@
+name: PetDFY Addon UI test9 native component build
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: 'Fixed private source repository'
+        required: true
+        default: taikulayyds/petdfyvoice-reconstructed
+        type: string
+      source_sha:
+        description: 'Exact full 40-character private source commit SHA'
+        required: true
+        type: string
+      source_path:
+        description: 'Canonical source subtree (fixed to petdfy-addon)'
+        required: true
+        default: petdfy-addon
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: addon-ui-test9-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  native-components:
+    if: ${{ github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.ref == 'refs/heads/test/addon-ui-test9-macos' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout public orchestration only
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          show-progress: false
+
+      - name: Run offline boundary tests before secret injection
+        shell: bash
+        run: |
+          set +e
+          python3 -m unittest discover -s .github/scripts -p 'test_addon_*.py' >/dev/null 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo 'ADDON_BOUNDARY_TESTS_FAILED category=synthetic-regression'
+            exit "$rc"
+          fi
+          echo 'ADDON_BOUNDARY_TESTS_PASS cases=18'
+
+      - name: Install signer
+        shell: bash
+        run: |
+          set -euo pipefail
+          brew install ldid >/dev/null 2>&1 || { echo 'ADDON_TOOLCHAIN_FAILED category=signer-install'; exit 1; }
+
+      - name: Fetch exact source and build in isolated staging
+        env:
+          SOURCE_REPO: ${{ inputs.source_repo }}
+          SOURCE_SHA: ${{ inputs.source_sha }}
+          SOURCE_PATH: ${{ inputs.source_path }}
+          GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+        shell: bash
+        run: |
+          set +e
+          python3 .github/scripts/addon_channel.py run
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo 'ADDON_WORKFLOW_FAILED category=private-build'
+            exit "$rc"
+          fi
+          exit 0
+
+      - name: Upload exact validated component allowlist
+        if: ${{ success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: addon-ui-test9-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/petdfy-addon-ui-test9-artifacts/PetDFYAddonPrefs
+            ${{ runner.temp }}/petdfy-addon-ui-test9-artifacts/ZZZZZZPetDFYAddonSettingsBridge.dylib
+            ${{ runner.temp }}/petdfy-addon-ui-test9-artifacts/receipt.json
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+
+      - name: Remove private staging and local diagnostics
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set +e
+          rm -rf "$RUNNER_TEMP/petdfy-addon-private-source" \
+                 "$RUNNER_TEMP/petdfy-addon-private-build.log" \
+                 "$RUNNER_TEMP/petdfy-addon-build-home" \
+                 "$RUNNER_TEMP/petdfy-addon-build-tmp" \
+                 "$RUNNER_TEMP/petdfy-addon-ui-test9-artifacts"
+          exit 0

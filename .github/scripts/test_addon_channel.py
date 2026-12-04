@@ -54,9 +54,9 @@ class BoundaryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             project=pathlib.Path(d); script=project/'scripts'/'run_native_gui.py'; script.parent.mkdir()
             script.write_text('synthetic fixed runner')
-            log=project/'private.log'; log.write_text('Traceback private detail\n  File "/runner/run_native_gui.py", line 27, in main\n'+SECRET)
+            log=project/'private.log'; log.write_text('Traceback private detail\n  File "/runner/run_native_gui.py", line 49, in main\n'+SECRET)
             with patch.object(c.hashlib,'sha256') as digest:
-                digest.return_value.hexdigest.return_value='7184fc4850df5c04d6774d73238517542e4100cdd2933a41ccc30ac3ccceb440'
+                digest.return_value.hexdigest.return_value='3cf6a32702f9023e81e8118d47a8303bfc7f30785279d8dc7c8a437ed15b77d0'
                 self.assertEqual(c.classify_native_failure(project,log),'native-runtime-unavailable')
             log.write_text('Traceback private detail\n'+SECRET)
             self.assertEqual(c.classify_native_failure(project,log),'native-fixture')

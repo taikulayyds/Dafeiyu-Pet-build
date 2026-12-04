@@ -128,6 +128,35 @@ def build_environment(temp):
     return {'PATH':'/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin',
             'HOME':str(home),'TMPDIR':str(tmp),'LANG':'C','LC_ALL':'C'}
 
+def classify_private_build_failure(project):
+    out=pathlib.Path(project)/'artifacts'
+    fixture=out/'uikit-fixture.json'
+    try:
+        if fixture.is_symlink() or fixture.stat().st_size>4096: return 'native-fixture'
+        f=json.loads(fixture.read_text())
+        if (f.get('platform'),f.get('framework'),f.get('status'),f.get('cases'))!=('iOS Simulator','UIKit','PASS',10): return 'native-fixture'
+    except Exception: return 'native-fixture'
+    trace=out/'build-commands.json'
+    if not trace.exists(): return 'build-setup'
+    try:
+        if trace.is_symlink() or trace.stat().st_size>65536: return 'build-unknown'
+        rows=json.loads(trace.read_text())
+        if not isinstance(rows,list) or not 1<=len(rows)<=64: return 'build-unknown'
+        failed=[]
+        for row in rows:
+            if not isinstance(row,dict) or set(row)!={'label','argv','exit'}: return 'build-unknown'
+            label=row['label']; argv=row['argv']; code=row['exit']
+            if not isinstance(label,str) or not isinstance(argv,list) or len(argv)>128 or any(not isinstance(x,str) or len(x)>4096 for x in argv) or type(code) is not int: return 'build-unknown'
+            if not re.fullmatch(r'(?:prefs|bridge)-(?:arm64|arm64e)-[A-Za-z0-9_.-]{1,100}|(?:prefs|bridge)-(?:lipo|sign|validate)',label): return 'build-unknown'
+            if code!=0: failed.append(label)
+        if len(failed)>1: return 'build-unknown'
+        if not failed: return 'build-postcheck'
+        label=failed[0]
+        for suffix,category in (('-link','device-link'),('-lipo','device-lipo'),('-sign','device-sign'),('-validate','device-validation')):
+            if label.endswith(suffix): return category
+        return 'device-compile'
+    except Exception: return 'build-unknown'
+
 def execute_private(command, cwd, env, log_path, timeout=900, sandbox=True):
     if sandbox and sys.platform != 'darwin': fail('compile','not-macos')
     if sandbox and not pathlib.Path('/usr/bin/sandbox-exec').is_file(): fail('compile','sandbox-unavailable')
@@ -164,7 +193,7 @@ def execute_private(command, cwd, env, log_path, timeout=900, sandbox=True):
     reader.join()
     if timed: fail('compile','timeout')
     if state['overflow']: fail('compile','log-limit')
-    if rc != 0: fail('compile','compiler')
+    if rc != 0: fail('compile',classify_private_build_failure(cwd))
 
 def valid_version(s, sdk=False):
     if not isinstance(s,str) or len(s)>100 or any(ord(c)<32 for c in s): return False

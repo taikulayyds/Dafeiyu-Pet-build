@@ -36,6 +36,20 @@ class BoundaryTests(unittest.TestCase):
         for path in ('/repos/attacker/repo',root+'-evil',root+'/../other',root+'\nX: y',None):
             with self.subTest(path=path),self.assertRaises(c.GateError): c.validate_api_path(path)
 
+    def test_private_failure_classifier_returns_only_fixed_categories(self):
+        with tempfile.TemporaryDirectory() as d:
+            project=pathlib.Path(d); out=project/'artifacts'; out.mkdir()
+            self.assertEqual(c.classify_private_build_failure(project),'native-fixture')
+            (out/'uikit-fixture.json').write_text(json.dumps({'platform':'iOS Simulator','framework':'UIKit','status':'PASS','cases':10}))
+            self.assertEqual(c.classify_private_build_failure(project),'build-setup')
+            trace=out/'build-commands.json'
+            trace.write_text(json.dumps([{'label':'prefs-arm64-Unit','argv':['clang','private/path'], 'exit':1}]))
+            self.assertEqual(c.classify_private_build_failure(project),'device-compile')
+            trace.write_text(json.dumps([{'label':'bridge-arm64-link','argv':['clang','private/path'], 'exit':1}]))
+            self.assertEqual(c.classify_private_build_failure(project),'device-link')
+            trace.write_text(SECRET)
+            self.assertEqual(c.classify_private_build_failure(project),'build-unknown')
+
     def test_path_traversal_and_symlinks_rejected_pre_download(self):
         for name in ('../escape','petdfy-addon/../../escape','/absolute','a\\b','a//b'):
             with self.assertRaises(c.GateError): c.safe_rel(name)
@@ -77,7 +91,7 @@ class BoundaryTests(unittest.TestCase):
             cmd=[sys.executable,'-c',f'import sys; print({SECRET!r}); sys.exit(9)']
             with contextlib.redirect_stdout(stdout),contextlib.redirect_stderr(stderr):
                 with self.assertRaises(c.GateError) as e: c.execute_private(cmd,d,{'PATH':os.environ.get('PATH','')},log,sandbox=False)
-            self.assertEqual((e.exception.stage,e.exception.category),('compile','compiler'))
+            self.assertEqual((e.exception.stage,e.exception.category),('compile','native-fixture'))
             self.assertIn(SECRET,log.read_text()); self.assertEqual(log.stat().st_mode&0o777,0o600)
             self.assertNotIn(SECRET,stdout.getvalue()+stderr.getvalue())
 

@@ -50,6 +50,17 @@ class BoundaryTests(unittest.TestCase):
             trace.write_text(SECRET)
             self.assertEqual(c.classify_private_build_failure(project),'build-unknown')
 
+    def test_native_trace_maps_only_reviewed_lines_to_enums(self):
+        with tempfile.TemporaryDirectory() as d:
+            project=pathlib.Path(d); script=project/'scripts'/'run_native_gui.py'; script.parent.mkdir()
+            script.write_text('synthetic fixed runner')
+            log=project/'private.log'; log.write_text('Traceback private detail\n  File "/runner/run_native_gui.py", line 26, in main\n'+SECRET)
+            with patch.object(c.hashlib,'sha256') as digest:
+                digest.return_value.hexdigest.return_value='d0734b4067a7802502a4ee86915b6b0a6618859c61da02e9bb77bd4c11da8085'
+                self.assertEqual(c.classify_native_failure(project,log),'native-runtime-unavailable')
+            log.write_text('Traceback private detail\n'+SECRET)
+            self.assertEqual(c.classify_native_failure(project,log),'native-fixture')
+
     def test_path_traversal_and_symlinks_rejected_pre_download(self):
         for name in ('../escape','petdfy-addon/../../escape','/absolute','a\\b','a//b'):
             with self.assertRaises(c.GateError): c.safe_rel(name)

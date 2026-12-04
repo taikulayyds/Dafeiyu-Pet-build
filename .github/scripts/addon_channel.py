@@ -128,6 +128,19 @@ def build_environment(temp):
     return {'PATH':'/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin',
             'HOME':str(home),'TMPDIR':str(tmp),'LANG':'C','LC_ALL':'C'}
 
+def classify_native_failure(project,log_path):
+    # Line-to-enum mapping is valid ONLY for this immutable, reviewed runner.
+    script=pathlib.Path(project)/'scripts/run_native_gui.py'
+    try:
+        if hashlib.sha256(script.read_bytes()).hexdigest()!='d0734b4067a7802502a4ee86915b6b0a6618859c61da02e9bb77bd4c11da8085': return 'native-fixture'
+        p=pathlib.Path(log_path)
+        if p.is_symlink() or p.stat().st_size>MAX_LOG: return 'native-fixture'
+        raw=p.read_text(errors='replace')
+        stages={11:'native-host',24:'native-runtime-list',26:'native-runtime-unavailable',28:'native-device-types',29:'native-device-unavailable',32:'native-create',33:'native-boot',34:'native-toolchain',39:'native-compile',40:'native-sign-install',41:'native-container',43:'native-launch',46:'native-timeout',48:'native-assertion',49:'native-source-changed'}
+        seen=re.findall(r'run_native_gui\.py\", line ([0-9]{1,4}), in main',raw)
+        return stages.get(int(seen[-1]),'native-fixture') if seen else 'native-fixture'
+    except Exception: return 'native-fixture'
+
 def classify_private_build_failure(project):
     out=pathlib.Path(project)/'artifacts'
     fixture=out/'uikit-fixture.json'
@@ -193,7 +206,10 @@ def execute_private(command, cwd, env, log_path, timeout=900, sandbox=True):
     reader.join()
     if timed: fail('compile','timeout')
     if state['overflow']: fail('compile','log-limit')
-    if rc != 0: fail('compile',classify_private_build_failure(cwd))
+    if rc != 0:
+        category=classify_private_build_failure(cwd)
+        if category=='native-fixture': category=classify_native_failure(cwd,log_path)
+        fail('compile',category)
 
 def valid_version(s, sdk=False):
     if not isinstance(s,str) or len(s)>100 or any(ord(c)<32 for c in s): return False

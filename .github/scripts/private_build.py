@@ -2,10 +2,12 @@
 """Trusted public orchestration; all private subprocess diagnostics stay mode 0600."""
 import base64,json,os,pathlib,re,subprocess,sys,urllib.request,urllib.parse,urllib.error
 from safe_logs import validated_output
+from failure_diagnostics import classify,public_line
 HERE=pathlib.Path(__file__).resolve().parent
 ROOT=pathlib.Path(os.environ.get('RUNNER_TEMP','/tmp'))/'dfy-private-source'
 LOG=pathlib.Path(os.environ.get('RUNNER_TEMP','/tmp'))/'dfy-private-diagnostics.log'
 REPO='https://api.github.com/repos/taikulayyds/Dafeiyu-Pet/'
+LAST_RETURN_CODE=None
 def require(ok):
  if not ok:raise ValueError('guard rejected')
 def inputs():
@@ -28,9 +30,11 @@ def release(s,t):
   require(error.code==404)
  return r
 def private_run(args,env=None,cwd=ROOT):
+ global LAST_RETURN_CODE
  fd=os.open(LOG,os.O_WRONLY|os.O_CREAT|os.O_APPEND,0o600)
  with os.fdopen(fd,'ab') as f:
   p=subprocess.run(args,cwd=cwd,env=env,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT)
+ LAST_RETURN_CODE=p.returncode
  require(p.returncode==0)
 def main():
  mode=sys.argv[1];stage=mode
@@ -49,7 +53,8 @@ def main():
    # Do not expose repository tokens to private build subprocesses.
    e={k:val for k,val in os.environ.items() if not any(x in k.upper() for x in ('TOKEN','SECRET','PASSWORD','API_KEY','GIT_CONFIG'))}
    steps=[['python3','scripts/check_sources.py'],['python3','scripts/check_dictation_runtime.py'],['python3','scripts/check_voice_intent.py'],['bash','scripts/check_ai_network.sh'],['sh','scripts/check_physics.sh'],['python3','scripts/check_physics_sources.py'],['python3','scripts/check_tts_unified.py','--require-native'],['python3','scripts/check_tts_ui_native.py'],['sh','build.sh',v]]
-   for n,args in enumerate(steps):stage='private-stage-'+str(n+1);private_run(args,e)
+   for n,args in enumerate(steps):
+    stage='private-stage-'+str(n+1);LAST_RETURN_CODE=None;private_run(args,e)
    stage='evidence-boundary';markers=json.loads((HERE/'public_markers.json').read_text())
    safe=validated_output(LOG,ROOT,v,s,os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_RUN_ATTEMPT'],markers)
    sys.stdout.write(safe)
@@ -67,6 +72,9 @@ def main():
   else:raise ValueError('unknown mode')
  except Exception:
   # Never format exception bodies, command output, source paths or server responses.
-  print('DFY_BUILDER_FAILED stage='+stage+' code=1',file=sys.stderr);return 1
+  print('DFY_BUILDER_FAILED stage='+stage+' code=1',file=sys.stderr)
+  if mode=='build' and stage=='private-stage-7':
+   print(public_line(classify(LOG,LAST_RETURN_CODE)),file=sys.stderr)
+  return 1
  print('DFY_BUILDER_OK stage='+mode);return 0
 if __name__=='__main__':sys.exit(main())

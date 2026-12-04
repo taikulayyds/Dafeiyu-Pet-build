@@ -3,6 +3,7 @@
 import base64,gzip,hashlib,importlib.util,json,os,pathlib,subprocess,sys,tempfile
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path.insert(0,str(HERE));import safe_logs
+from failure_diagnostics import classify,public_line
 SECRET='SYNTHETIC_SECRET_NEVER_PUBLIC';S='a'*40
 markers=json.loads((HERE/'public_markers.json').read_text())
 def digest(b):return hashlib.sha256(b).hexdigest()
@@ -33,6 +34,29 @@ with tempfile.TemporaryDirectory() as d:
  r=subprocess.run([sys.executable,str(HERE/'private_build.py'),'build'],env=env,capture_output=True,text=True)
  assert r.returncode!=0 and SECRET not in r.stdout+r.stderr
  raw=pathlib.Path(d)/'dfy-private-diagnostics.log';assert SECRET in raw.read_text() and raw.stat().st_mode&0o777==0o600;checks+=1
+ # Exercise the exact stage-7 failure path with a synthetic traceback and secret.
+ for name in ['check_sources.py','check_dictation_runtime.py','check_voice_intent.py','check_physics_sources.py']:
+  (scripts/name).write_text('pass\n')
+ for name in ['check_ai_network.sh','check_physics.sh']:(scripts/name).write_text('exit 0\n')
+ stage7_lines=['import sys','print('+repr('Traceback (most recent call last):')+')','print('+repr('  File "/private/'+SECRET+'/scripts/check_tts_ui_native.py", line 130, in fixture')+')','print('+repr('AssertionError: '+SECRET+' https://private.invalid/?key='+SECRET)+')','sys.exit(1)']
+ (scripts/'check_tts_unified.py').write_text('\n'.join(stage7_lines)+'\n')
+ r=subprocess.run([sys.executable,str(HERE/'private_build.py'),'build'],env=env,capture_output=True,text=True)
+ assert r.returncode!=0 and 'stage=private-stage-7 code=1' in r.stderr and 'component=chat-ui-fixture line=130 kind=assertion' in r.stderr and SECRET not in r.stdout+r.stderr and 'https://' not in r.stdout+r.stderr and '/private/' not in r.stdout+r.stderr;checks+=1
  env['SOURCE_SHA']='main; '+SECRET
  r=subprocess.run([sys.executable,str(HERE/'private_build.py'),'preflight'],env=env,capture_output=True,text=True);assert r.returncode!=0 and SECRET not in r.stdout+r.stderr;checks+=1
- print('PASS public boundary offline cases='+str(checks)+': exact markers/evidence preserved; diagnostic/prefix injection, truncation, duplicate/tampered evidence, source mismatch and subprocess failure rejected; no network')
+ # Native-failure diagnostics emit only fixed enums and bounded line numbers.
+ diag=pathlib.Path(d)/'synthetic-private.log'
+ cases=[
+  ('Traceback (most recent call last):\\n  File "/private/'+SECRET+'/scripts/check_tts_ui_native.py", line 130, in <module>\\nAssertionError: '+SECRET+' https://host/?key='+SECRET,('chat-ui-fixture',130,'assertion')),
+  ('/tmp/private/scripts/check_tts_unified.py:47:2: error: '+SECRET,('unified-fixture',47,'compile-error')),
+  ('Traceback (most recent call last):\\n  File "/private/scripts/check_tts_unified.py", line 101001, in run\\nRuntimeError: '+SECRET,('unknown',0,'uncaught-exception')),
+  ('/private/'+SECRET+'/fake_source.py:44: error: '+SECRET,('unknown',0,'compile-error')),
+  ('ordinary warning '+SECRET,('unknown',0,'unknown'))]
+ for content,expected in cases:
+  diag.write_text(content);result=classify(diag);line=public_line(result)
+  assert result==expected and SECRET not in line and 'https://' not in line and '/private/' not in line and str(expected[1]) in line;checks+=1
+ diag.write_text('Undefined symbols for architecture arm64\\n'+SECRET)
+ assert classify(diag)==('unknown',0,'link-error') and SECRET not in public_line(classify(diag));checks+=1
+ diag.write_text('')
+ assert classify(diag,-9)==('unknown',0,'signal');checks+=1
+ print('PASS public boundary offline cases='+str(checks)+': exact markers/evidence preserved; diagnostic/prefix injection, truncation, duplicate/tampered evidence, source mismatch and subprocess failure rejected; fixed-enum native failure classification resists pseudo-secrets; no network')

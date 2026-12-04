@@ -48,7 +48,7 @@ with tempfile.TemporaryDirectory() as d:
  diag=pathlib.Path(d)/'synthetic-private.log'
  cases=[
   ('Traceback (most recent call last):\\n  File "/private/'+SECRET+'/scripts/check_tts_ui_native.py", line 130, in <module>\\nAssertionError: '+SECRET+' https://host/?key='+SECRET,('chat-ui-fixture',130,'assertion')),
-  ('/tmp/private/scripts/check_tts_unified.py:47:2: error: '+SECRET,('unified-fixture',47,'compile-error')),
+  ('/tmp/private/scripts/tts_unified_fixture.m:47:2: error: '+SECRET,('tts-unified-objc-fixture',47,'compile-error')),
   ('Traceback (most recent call last):\\n  File "/private/scripts/check_tts_unified.py", line 101001, in run\\nRuntimeError: '+SECRET,('unknown',0,'uncaught-exception')),
   ('/private/'+SECRET+'/fake_source.py:44: error: '+SECRET,('unknown',0,'compile-error')),
   ('ordinary warning '+SECRET,('unknown',0,'unknown'))]
@@ -59,4 +59,15 @@ with tempfile.TemporaryDirectory() as d:
  assert classify(diag)==('unknown',0,'link-error') and SECRET not in public_line(classify(diag));checks+=1
  diag.write_text('')
  assert classify(diag,-9)==('unknown',0,'signal');checks+=1
- print('PASS public boundary offline cases='+str(checks)+': exact markers/evidence preserved; diagnostic/prefix injection, truncation, duplicate/tampered evidence, source mismatch and subprocess failure rejected; fixed-enum native failure classification resists pseudo-secrets; no network')
+ # Prefer native compiler/runtime source line over check_tts_unified.py:9 wrapper.
+ diag.write_text('\n'.join(['+ '+SECRET+' C compile',SECRET+' fixture policy check ok','+ '+SECRET+' unified run','Traceback (most recent call last):','  File "/tmp/'+SECRET+'/scripts/check_tts_unified.py", line 9, in run','subprocess.CalledProcessError: '+SECRET,'Assertion failed: (('+SECRET+'), function DFYFixture, file scripts/tts_unified_fixture.m, line 132.)']))
+ assert classify(diag)==('tts-unified-objc-fixture',132,'assertion')
+ line=public_line(classify(diag));assert all(x not in line for x in [SECRET,'function','file','scripts/','Assertion','\\n']);checks+=1
+ # C assert carries arbitrary expression/path/function; expose only component and line.
+ diag.write_text('\n'.join(['+ '+SECRET+' C run','policy: scripts/tts_policy_fixture.c:32: main: Assertion `'+SECRET+' && key="'+SECRET+'` failed.']))
+ result=classify(diag);line=public_line(result)
+ assert result==('tts-policy-c-fixture',32,'assertion') and SECRET not in line and 'key=' not in line and '/scripts/' not in line;checks+=1
+ # Earlier expected negative checks cannot override final failing subprocess kind.
+ diag.write_text('\n'.join(['+ '+SECRET+' UI run',SECRET+' expected assertion failure (negative test)','+ '+SECRET+' unified compile','scripts/DFYAIVolcTTS.m:77:4: error: '+SECRET]))
+ assert classify(diag)==('volc-tts-production',77,'compile-error');checks+=1
+ print('PASS public boundary offline cases='+str(checks)+': exact markers/evidence preserved; diagnostic/prefix injection, truncation, duplicate/tampered evidence, source mismatch and subprocess failure rejected; native Apple/C assertions prefer inner source locations; fixed-enum diagnostics resist pseudo-secrets; no network')

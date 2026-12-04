@@ -132,23 +132,28 @@ def classify_native_failure(project,log_path):
     # Line-to-enum mapping is valid ONLY for this immutable, reviewed runner.
     script=pathlib.Path(project)/'scripts/run_native_gui.py'
     try:
-        if hashlib.sha256(script.read_bytes()).hexdigest()!='3cf6a32702f9023e81e8118d47a8303bfc7f30785279d8dc7c8a437ed15b77d0': return 'native-fixture'
+        if hashlib.sha256(script.read_bytes()).hexdigest()!='43d60e5ed0c5658a2bde3fd9d0ddf45dfc442ede5b5392e5164e22114901ee48': return 'native-fixture'
+        if hashlib.sha256((pathlib.Path(project)/'preferences/tests/native_gui/main.m').read_bytes()).hexdigest()!='f867cc84074bd3e314d74d1bfbced2278d628af8cc7ac04f59b2fd3b68c1fe1c': return 'native-fixture'
         evidence=pathlib.Path(project)/'artifacts/native-result-diagnostic.json'
         if evidence.exists() or evidence.is_symlink():
             if evidence.is_symlink() or not evidence.is_file() or evidence.stat().st_size>256: return 'native-fixture'
             e=json.loads(evidence.read_bytes())
-            if type(e) is not dict or set(e)!={'schema_version','code','case_index'}: return 'native-fixture'
-            if type(e['schema_version']) is not int or e['schema_version']!=1: return 'native-fixture'
-            code=e['code']; index=e['case_index']
+            if type(e) is not dict or set(e)!={'schema_version','code','case_index','detail'}: return 'native-fixture'
+            if type(e['schema_version']) is not int or e['schema_version']!=2: return 'native-fixture'
+            code=e['code']; index=e['case_index']; detail=e['detail']
             if type(code) is not str or code not in ('read','json','schema','status','case-index','nonce','digest','count'): return 'native-fixture'
             if index is not None:
                 if code!='status' or type(index) is not int or not 0<=index<10: return 'native-fixture'
-                return 'native-result-status-case-'+str(index)
+                if type(detail) is not dict or set(detail)!={'site','mask','appearances','calls','rejects'} or any(type(v) is not int for v in detail.values()): return 'native-fixture'
+                sites={1:{2},2:{3},3:{0,1,2,3,5},4:{5},5:{0,1},6:{2,3},7:{4,6,7,8,9},8:{0},9:{1},10:{2},11:{3},12:{4},13:{5},14:{5},15:{6},16:{7},17:{8},18:{9}}
+                if index not in sites.get(detail['site'],set()) or not 0<=detail['mask']<=1023 or any(not 0<=detail[k]<=255 for k in ('appearances','calls','rejects')): return 'native-fixture'
+                return 'native-result-status-case-%d-site-%d-mask-%d-appearances-%d-calls-%d-rejects-%d'%(index,detail['site'],detail['mask'],detail['appearances'],detail['calls'],detail['rejects'])
+            if detail is not None:return 'native-fixture'
             return 'native-result-'+code
         p=pathlib.Path(log_path)
         if p.is_symlink() or p.stat().st_size>MAX_LOG: return 'native-fixture'
         raw=p.read_text(errors='replace')
-        stages={32: 'native-host', 47: 'native-runtime-list', 49: 'native-runtime-unavailable', 51: 'native-device-types', 52: 'native-device-unavailable', 55: 'native-create', 56: 'native-boot', 57: 'native-toolchain', 62: 'native-compile', 63: 'native-sign-install', 64: 'native-container', 66: 'native-launch', 69: 'native-timeout', 76: 'native-source-changed'}
+        stages={38: 'native-host', 53: 'native-runtime-list', 55: 'native-runtime-unavailable', 57: 'native-device-types', 58: 'native-device-unavailable', 61: 'native-create', 62: 'native-boot', 63: 'native-toolchain', 68: 'native-compile', 69: 'native-sign-install', 70: 'native-container', 72: 'native-launch', 75: 'native-timeout', 82: 'native-source-changed'}
         seen=re.findall(r'run_native_gui\.py\", line ([0-9]{1,4}), in main',raw)
         return stages.get(int(seen[-1]),'native-fixture') if seen else 'native-fixture'
     except Exception: return 'native-fixture'

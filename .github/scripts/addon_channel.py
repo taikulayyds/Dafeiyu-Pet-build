@@ -33,8 +33,16 @@ def safe_rel(name):
     if any(p in ('', '.', '..') or any(ord(c) < 32 for c in p) for p in parts): fail('fetch', 'path')
     return parts
 
+def validate_api_path(path):
+    root='/repos/'+REPO
+    if not isinstance(path,str) or '\n' in path or '\r' in path: fail('fetch','api-path')
+    path_only,sep,query=path.partition('?')
+    if path_only!=root and not path_only.startswith(root+'/'): fail('fetch','api-path')
+    if any(p in ('','.','..') for p in path_only.split('/')[1:]) or (sep and query!='recursive=1'): fail('fetch','api-path')
+    return path
+
 def api_json(path, token):
-    if not path.startswith('/repos/'+REPO+'/') or '\n' in path or '\r' in path: fail('fetch', 'api-path')
+    validate_api_path(path)
     req = urllib.request.Request('https://api.github.com'+path, headers={
         'Authorization': 'Bearer '+token, 'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'petdfy-addon-builder'})

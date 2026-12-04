@@ -47,7 +47,7 @@ jobs:
             echo 'ADDON_BOUNDARY_TESTS_FAILED category=synthetic-regression'
             exit "$rc"
           fi
-          echo 'ADDON_BOUNDARY_TESTS_PASS cases=18'
+          echo 'ADDON_BOUNDARY_TESTS_PASS cases=19'
 
       - name: Install signer
         shell: bash

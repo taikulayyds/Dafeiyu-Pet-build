@@ -28,6 +28,14 @@ class BoundaryTests(unittest.TestCase):
         for args in [('evil/repo',S,c.SOURCE_DIR),(c.REPO,'main',c.SOURCE_DIR),(c.REPO,S,'../petdfy-addon'),(c.REPO,S,'/petdfy-addon'),(c.REPO,S,'petdfy-addon/*')]:
             with self.assertRaises(c.GateError): c.validate_inputs(*args)
 
+    def test_api_paths_are_restricted_to_exact_private_repo(self):
+        root='/repos/'+c.REPO
+        self.assertEqual(c.validate_api_path(root),root)
+        query=root+'/git/trees/'+'a'*40+'?recursive=1'
+        self.assertEqual(c.validate_api_path(query),query)
+        for path in ('/repos/attacker/repo',root+'-evil',root+'/../other',root+'\nX: y',None):
+            with self.subTest(path=path),self.assertRaises(c.GateError): c.validate_api_path(path)
+
     def test_path_traversal_and_symlinks_rejected_pre_download(self):
         for name in ('../escape','petdfy-addon/../../escape','/absolute','a\\b','a//b'):
             with self.assertRaises(c.GateError): c.safe_rel(name)

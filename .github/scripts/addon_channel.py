@@ -132,11 +132,23 @@ def classify_native_failure(project,log_path):
     # Line-to-enum mapping is valid ONLY for this immutable, reviewed runner.
     script=pathlib.Path(project)/'scripts/run_native_gui.py'
     try:
-        if hashlib.sha256(script.read_bytes()).hexdigest()!='7184fc4850df5c04d6774d73238517542e4100cdd2933a41ccc30ac3ccceb440': return 'native-fixture'
+        if hashlib.sha256(script.read_bytes()).hexdigest()!='3cf6a32702f9023e81e8118d47a8303bfc7f30785279d8dc7c8a437ed15b77d0': return 'native-fixture'
+        evidence=pathlib.Path(project)/'artifacts/native-result-diagnostic.json'
+        if evidence.exists() or evidence.is_symlink():
+            if evidence.is_symlink() or not evidence.is_file() or evidence.stat().st_size>256: return 'native-fixture'
+            e=json.loads(evidence.read_bytes())
+            if type(e) is not dict or set(e)!={'schema_version','code','case_index'}: return 'native-fixture'
+            if type(e['schema_version']) is not int or e['schema_version']!=1: return 'native-fixture'
+            code=e['code']; index=e['case_index']
+            if type(code) is not str or code not in ('read','json','schema','status','case-index','nonce','digest','count'): return 'native-fixture'
+            if index is not None:
+                if code!='status' or type(index) is not int or not 0<=index<10: return 'native-fixture'
+                return 'native-result-status-case-'+str(index)
+            return 'native-result-'+code
         p=pathlib.Path(log_path)
         if p.is_symlink() or p.stat().st_size>MAX_LOG: return 'native-fixture'
         raw=p.read_text(errors='replace')
-        stages={11:'native-host',25:'native-runtime-list',27:'native-runtime-unavailable',29:'native-device-types',30:'native-device-unavailable',33:'native-create',34:'native-boot',35:'native-toolchain',40:'native-compile',41:'native-sign-install',42:'native-container',44:'native-launch',47:'native-timeout',49:'native-assertion',50:'native-source-changed'}
+        stages={32: 'native-host', 47: 'native-runtime-list', 49: 'native-runtime-unavailable', 51: 'native-device-types', 52: 'native-device-unavailable', 55: 'native-create', 56: 'native-boot', 57: 'native-toolchain', 62: 'native-compile', 63: 'native-sign-install', 64: 'native-container', 66: 'native-launch', 69: 'native-timeout', 76: 'native-source-changed'}
         seen=re.findall(r'run_native_gui\.py\", line ([0-9]{1,4}), in main',raw)
         return stages.get(int(seen[-1]),'native-fixture') if seen else 'native-fixture'
     except Exception: return 'native-fixture'

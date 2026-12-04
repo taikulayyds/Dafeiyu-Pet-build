@@ -73,6 +73,9 @@ def main():
  except Exception:
   # Never format exception bodies, command output, source paths or server responses.
   print('DFY_BUILDER_FAILED stage='+stage+' code=1',file=sys.stderr)
+  if mode=='build' and stage=='private-stage-9':
+   from build_diagnostics import diagnostic
+   print(diagnostic(LOG),file=sys.stderr)
   if mode=='build' and stage=='private-stage-7':
    print(public_line(classify(LOG,LAST_RETURN_CODE)),file=sys.stderr)
   return 1

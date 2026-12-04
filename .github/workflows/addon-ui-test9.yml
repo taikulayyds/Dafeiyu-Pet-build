@@ -3,6 +3,11 @@ name: PetDFY Addon UI test9 native component build
 on:
   workflow_dispatch:
     inputs:
+      preflight_only:
+        description: 'Public-only no-secret Simulator diagnostics'
+        required: false
+        default: false
+        type: boolean
       source_repo:
         description: 'Fixed private source repository'
         required: true
@@ -26,8 +31,19 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  simulator-preflight:
+    if: ${{ inputs.preflight_only == true && github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.ref == 'refs/heads/test/addon-ui-test9-macos' }}
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          show-progress: false
+      - name: Public Simulator comparisons without source or secret
+        run: python3 .github/scripts/addon_preflight.py
   native-components:
-    if: ${{ github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.ref == 'refs/heads/test/addon-ui-test9-macos' }}
+    if: ${{ inputs.preflight_only != true && github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.ref == 'refs/heads/test/addon-ui-test9-macos' }}
     runs-on: macos-26
     timeout-minutes: 30
     steps:

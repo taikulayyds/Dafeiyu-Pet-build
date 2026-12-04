@@ -4,12 +4,18 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: 'Private repository ref to build'
-        required: false
-        default: 'main'
+        description: 'Exact private source commit (40 lowercase hex)'
+        required: true
+        type: string
+      release_tag:
+        description: 'Existing private test-* prerelease, pinned to source SHA and not latest'
+        required: true
         type: string
 permissions:
   contents: read
+concurrency:
+  group: dfy-test-release-${{ inputs.release_tag || github.run_id }}
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: macos-latest
@@ -17,14 +23,23 @@ jobs:
       fail-fast: false
       matrix:
         variant: [rootless, roothide]
+    env:
+      SOURCE_SHA: ${{ inputs.source_ref }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      VARIANT: ${{ matrix.variant }}
     steps:
-      - name: Checkout private source repository
+      - name: Checkout public orchestration only
         uses: actions/checkout@v4
         with:
-          repository: taikulayyds/Dafeiyu-Pet
-          ref: ${{ inputs.source_ref || 'main' }}
-          token: ${{ secrets.SOURCE_REPO_TOKEN }}
           persist-credentials: false
+      - name: Validate existing private prerelease and exact source
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+        run: python3 .github/scripts/private_build.py preflight
+      - name: Fetch private source without public diagnostics
+        env:
+          GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+        run: python3 .github/scripts/private_build.py fetch
       - name: Select an installed Xcode and discover SDK
         shell: bash
         run: |
@@ -64,35 +79,9 @@ jobs:
           ln -s "$DAFEIYU_PET_SDK_PATH" "$HOME/theos/sdks/iPhoneOS${DAFEIYU_PET_SDK}.sdk"
           echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
-      - name: Validate source resources
-        run: python3 scripts/check_sources.py
-      - name: Regress optional dictation callback superclass ABIs
-        run: python3 scripts/check_dictation_runtime.py
-      - name: Regress production voice intent and record-limit timers
-        run: python3 scripts/check_voice_intent.py
-      - name: Exercise production AI protocols and transport guards
-        run: bash scripts/check_ai_network.sh
-      - name: Exercise production physics and music events
-        run: |
-          sh scripts/check_physics.sh
-          python3 scripts/check_physics_sources.py
-      - name: Build and verify real Mach-O slices
-        run: sh build.sh '${{ matrix.variant }}'
-      - name: Inspect package
-        run: |
-          for deb in packages/*.deb; do
-            dpkg-deb -I "$deb"
-            dpkg-deb -c "$deb"
-          done
-      - name: Upload package to private source release
+      - name: Run private tests and compile; emit reviewed evidence only
+        run: python3 .github/scripts/private_build.py build
+      - name: Upload only to bound private prerelease without overwrite
         env:
           GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
-          VARIANT: ${{ matrix.variant }}
-        run: |
-          set -euo pipefail
-          test -n "${GH_TOKEN}"
-          tag="actions-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
-          gh release view "$tag" --repo taikulayyds/Dafeiyu-Pet >/dev/null 2>&1 || \
-            gh release create "$tag" --repo taikulayyds/Dafeiyu-Pet \
-              --title "Actions build $GITHUB_RUN_NUMBER" --notes "Built from $GITHUB_SHA ($VARIANT)"
-          gh release upload "$tag" packages/*.deb --repo taikulayyds/Dafeiyu-Pet --clobber
+        run: python3 .github/scripts/private_build.py publish

@@ -128,12 +128,48 @@ def build_environment(temp):
     return {'PATH':'/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin',
             'HOME':str(home),'TMPDIR':str(tmp),'LANG':'C','LC_ALL':'C'}
 
+def _strict_json_object(pairs):
+    obj={}
+    for key,value in pairs:
+        if key in obj: raise ValueError()
+        obj[key]=value
+    return obj
+
+def _native_manifest_digest(project):
+    root=pathlib.Path(project)
+    paths=[p for p in (root/'preferences').rglob('*') if p.is_file() and '__pycache__' not in p.parts]
+    paths += [root/'scripts'/n for n in ('build_preferences_macos.py','run_native_gui.py','validate_preferences.py','component_contract.py','vendor/metadata_audit.py','vendor/signature_primitives.py')]
+    manifest={}
+    for p in sorted(paths):
+        if p.is_symlink() or not p.is_file(): raise ValueError()
+        manifest[p.relative_to(root).as_posix()]=hashlib.sha256(p.read_bytes()).hexdigest()
+    raw=(json.dumps(manifest,sort_keys=True,separators=(',',':'),ensure_ascii=False)+'\n').encode()
+    return hashlib.sha256(raw).hexdigest()
+
 def classify_native_failure(project,log_path):
     # Line-to-enum mapping is valid ONLY for this immutable, reviewed runner.
     script=pathlib.Path(project)/'scripts/run_native_gui.py'
     try:
-        if hashlib.sha256(script.read_bytes()).hexdigest()!='43d60e5ed0c5658a2bde3fd9d0ddf45dfc442ede5b5392e5164e22114901ee48': return 'native-fixture'
-        if hashlib.sha256((pathlib.Path(project)/'preferences/tests/native_gui/main.m').read_bytes()).hexdigest()!='51d871858633478f21053c6c540281aace62b8fe25c2a8757d1a36369b7d84f7': return 'native-fixture'
+        if hashlib.sha256(script.read_bytes()).hexdigest()!='387e9687b161eda1544e24bf659214b1c8b557b018d3d53f2b33f6ee78393643': return 'native-fixture'
+        if hashlib.sha256((pathlib.Path(project)/'preferences/tests/native_gui/main.m').read_bytes()).hexdigest()!='63e8e0c9688a3f5f957503f92f1df465b127ddb798e37a8896112f65f43a1552': return 'native-fixture'
+        progress_evidence=pathlib.Path(project)/'artifacts/native-progress-diagnostic.json'
+        if progress_evidence.exists() or progress_evidence.is_symlink():
+            if progress_evidence.is_symlink() or not progress_evidence.is_file() or progress_evidence.stat().st_size>1024: return 'native-progress-invalid'
+            e=json.loads(progress_evidence.read_bytes(),object_pairs_hook=_strict_json_object)
+            if type(e) is not dict or set(e)!={'schema_version','code','nonce','source_manifest_sha256','detail'}: return 'native-progress-invalid'
+            if type(e['schema_version']) is not int or e['schema_version']!=1 or type(e['code']) is not str or e['code'] not in ('timeout','progress-missing','progress-invalid'): return 'native-progress-invalid'
+            if type(e['nonce']) is not str or re.fullmatch(r'[0-9a-f]{48}',e['nonce']) is None or type(e['source_manifest_sha256']) is not str or re.fullmatch(r'[0-9a-f]{64}',e['source_manifest_sha256']) is None: return 'native-progress-invalid'
+            if _native_manifest_digest(project)!=e['source_manifest_sha256']: return 'native-progress-invalid'
+            detail=e['detail']
+            if e['code']!='timeout':
+                if detail is not None: return 'native-progress-invalid'
+                return 'native-timeout-'+e['code']
+            keys={'case_index','phase','sequence','site','mask','appearances','calls','rejects'}
+            if type(detail) is not dict or set(detail)!=keys or any(type(v) is not int for v in detail.values()): return 'native-progress-invalid'
+            i=detail['case_index'];phase=detail['phase']
+            if not 0<=i<=10 or not 1<=phase<=16 or (phase==1 and i!=0) or (phase==14 and i!=10) or (phase!=14 and i>9): return 'native-progress-invalid'
+            if not 1<=detail['sequence']<=1024 or not 0<=detail['site']<=18 or not 0<=detail['mask']<=1023 or any(not 0<=detail[k]<=255 for k in ('appearances','calls','rejects')): return 'native-progress-invalid'
+            return 'native-timeout-case-%d-phase-%d-site-%d-mask-%d-appearances-%d-calls-%d-rejects-%d'%(i,phase,detail['site'],detail['mask'],detail['appearances'],detail['calls'],detail['rejects'])
         evidence=pathlib.Path(project)/'artifacts/native-result-diagnostic.json'
         if evidence.exists() or evidence.is_symlink():
             if evidence.is_symlink() or not evidence.is_file() or evidence.stat().st_size>256: return 'native-fixture'
@@ -153,7 +189,7 @@ def classify_native_failure(project,log_path):
         p=pathlib.Path(log_path)
         if p.is_symlink() or p.stat().st_size>MAX_LOG: return 'native-fixture'
         raw=p.read_text(errors='replace')
-        stages={38: 'native-host', 53: 'native-runtime-list', 55: 'native-runtime-unavailable', 57: 'native-device-types', 58: 'native-device-unavailable', 61: 'native-create', 62: 'native-boot', 63: 'native-toolchain', 68: 'native-compile', 69: 'native-sign-install', 70: 'native-container', 72: 'native-launch', 75: 'native-timeout', 82: 'native-source-changed'}
+        stages={73: 'native-host', 89: 'native-runtime-list', 91: 'native-runtime-unavailable', 93: 'native-device-types', 94: 'native-device-unavailable', 97: 'native-create', 98: 'native-boot', 99: 'native-toolchain', 104: 'native-compile', 105: 'native-sign-install', 106: 'native-container', 109: 'native-launch', 125: 'native-timeout', 132: 'native-source-changed'}
         seen=re.findall(r'run_native_gui\.py\", line ([0-9]{1,4}), in main',raw)
         return stages.get(int(seen[-1]),'native-fixture') if seen else 'native-fixture'
     except Exception: return 'native-fixture'

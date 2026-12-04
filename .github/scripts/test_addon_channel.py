@@ -55,12 +55,37 @@ class BoundaryTests(unittest.TestCase):
             project=pathlib.Path(d); script=project/'scripts'/'run_native_gui.py'; script.parent.mkdir()
             script.write_text('synthetic fixed runner')
             harness=project/'preferences/tests/native_gui/main.m';harness.parent.mkdir(parents=True);harness.write_text('synthetic fixed harness')
-            log=project/'private.log'; log.write_text('Traceback private detail\n  File "/runner/run_native_gui.py", line 55, in main\n'+SECRET)
+            log=project/'private.log'; log.write_text('Traceback private detail\n  File "/runner/run_native_gui.py", line 91, in main\n'+SECRET)
             with patch.object(c.hashlib,'sha256') as digest:
-                digest.return_value.hexdigest.side_effect=['43d60e5ed0c5658a2bde3fd9d0ddf45dfc442ede5b5392e5164e22114901ee48', '51d871858633478f21053c6c540281aace62b8fe25c2a8757d1a36369b7d84f7']
+                digest.return_value.hexdigest.side_effect=['387e9687b161eda1544e24bf659214b1c8b557b018d3d53f2b33f6ee78393643', '63e8e0c9688a3f5f957503f92f1df465b127ddb798e37a8896112f65f43a1552']
                 self.assertEqual(c.classify_native_failure(project,log),'native-runtime-unavailable')
             log.write_text('Traceback private detail\n'+SECRET)
             self.assertEqual(c.classify_native_failure(project,log),'native-fixture')
+            out=project/'artifacts';out.mkdir();ev=out/'native-progress-diagnostic.json'
+            base={'schema_version':1,'code':'timeout','nonce':'a'*48,'source_manifest_sha256':'d'*64,'detail':{'case_index':2,'phase':9,'sequence':34,'site':10,'mask':511,'appearances':1,'calls':0,'rejects':0}}
+            def classify_progress(obj,harness_hash='63e8e0c9688a3f5f957503f92f1df465b127ddb798e37a8896112f65f43a1552',manifest='d'*64):
+                ev.write_text(json.dumps(obj))
+                with patch.object(c.hashlib,'sha256') as digest, patch.object(c,'_native_manifest_digest',return_value=manifest):
+                    digest.return_value.hexdigest.side_effect=['387e9687b161eda1544e24bf659214b1c8b557b018d3d53f2b33f6ee78393643',harness_hash]
+                    return c.classify_native_failure(project,log)
+            got=classify_progress(base)
+            self.assertEqual(got,'native-timeout-case-2-phase-9-site-10-mask-511-appearances-1-calls-0-rejects-0');self.assertNotIn(SECRET,got)
+            for mutate in (
+                lambda x:x.update(extra=SECRET),
+                lambda x:x.update(nonce='bad'),
+                lambda x:x.update(source_manifest_sha256='e'*64),
+                lambda x:x['detail'].update(case_index=True),
+                lambda x:x['detail'].update(phase=99),
+                lambda x:x['detail'].update(sequence=1025),
+                lambda x:x['detail'].update(mask=1024),
+                lambda x:x['detail'].update(site=19),
+                lambda x:x['detail'].update(case_index=10),
+            ):
+                bad=json.loads(json.dumps(base));mutate(bad);self.assertEqual(classify_progress(bad),'native-progress-invalid')
+            missing={'schema_version':1,'code':'progress-missing','nonce':'a'*48,'source_manifest_sha256':'d'*64,'detail':None}
+            self.assertEqual(classify_progress(missing),'native-timeout-progress-missing')
+            self.assertEqual(classify_progress(base,harness_hash='0'*64),'native-fixture')
+            self.assertEqual(classify_progress(base,manifest='e'*64),'native-progress-invalid')
 
     def test_path_traversal_and_symlinks_rejected_pre_download(self):
         for name in ('../escape','petdfy-addon/../../escape','/absolute','a\\b','a//b'):

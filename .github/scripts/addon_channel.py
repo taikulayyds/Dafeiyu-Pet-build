@@ -151,7 +151,7 @@ def classify_native_failure(project,log_path):
     script=pathlib.Path(project)/'scripts/run_native_gui.py'
     try:
         if hashlib.sha256(script.read_bytes()).hexdigest()!='387e9687b161eda1544e24bf659214b1c8b557b018d3d53f2b33f6ee78393643': return 'native-fixture'
-        if hashlib.sha256((pathlib.Path(project)/'preferences/tests/native_gui/main.m').read_bytes()).hexdigest()!='63e8e0c9688a3f5f957503f92f1df465b127ddb798e37a8896112f65f43a1552': return 'native-fixture'
+        if hashlib.sha256((pathlib.Path(project)/'preferences/tests/native_gui/main.m').read_bytes()).hexdigest()!='d7569a2c8c225c8b4dbb7edd377b81bcd4bebbf082f820ef278150a7cb8d8163': return 'native-fixture'
         progress_evidence=pathlib.Path(project)/'artifacts/native-progress-diagnostic.json'
         if progress_evidence.exists() or progress_evidence.is_symlink():
             if progress_evidence.is_symlink() or not progress_evidence.is_file() or progress_evidence.stat().st_size>1024: return 'native-progress-invalid'

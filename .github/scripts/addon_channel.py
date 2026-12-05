@@ -262,7 +262,7 @@ def execute_private(command, cwd, env, log_path, timeout=900, sandbox=True):
     if timed: fail('compile','timeout')
     if state['overflow']: fail('compile','log-limit')
     if rc != 0:
-        mode_category=classify_mode_phase(cwd,env.get('PETDFY_SOURCE_SHA',''),_native_manifest_digest)
+        mode_category=classify_mode_phase(cwd,env.get('PETDFY_SOURCE_SHA',''),_native_manifest_digest,log_path)
         if mode_category: fail('compile',mode_category)
         category=classify_private_build_failure(cwd)
         if category=='native-fixture': category=classify_native_failure(cwd,log_path)

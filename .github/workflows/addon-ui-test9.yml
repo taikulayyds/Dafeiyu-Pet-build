@@ -71,6 +71,13 @@ jobs:
             exit "$rc"
           fi
           echo 'ADDON_MODE_DIAGNOSTIC_TESTS_PASS cases=12'
+          python3 .github/scripts/test_mode_compile.py >/dev/null 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo 'ADDON_MODE_COMPILE_TESTS_FAILED'
+            exit "$rc"
+          fi
+          echo 'ADDON_MODE_COMPILE_TESTS_PASS cases=18'
 
       - name: Install signer
         shell: bash

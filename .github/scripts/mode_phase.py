@@ -8,7 +8,7 @@ def pairs(items):
   if k in d:raise ValueError('duplicate')
   d[k]=v
  return d
-def classify(project,source_sha,digest):
+def classify(project,source_sha,digest,log_path=None):
  root=pathlib.Path(project);p=root/'artifacts/mode-phase.json'
  if not p.exists() and not p.is_symlink():return None
  try:
@@ -24,5 +24,9 @@ def classify(project,source_sha,digest):
   if type(phase) is not str or phase not in PHASES or type(status) is not str or status not in ('RUNNING','PASS','SKIP'):return 'native-mode-diagnostic-invalid'
   if row['source_sha']!=source_sha or type(row['source_manifest_sha256']) is not str or re.fullmatch('[0-9a-f]{64}',row['source_manifest_sha256']) is None or row['source_manifest_sha256']!=digest(root):return 'native-mode-diagnostic-invalid'
   if status in ('PASS','SKIP'):return None
+  if phase=='compile' and log_path is not None:
+   from mode_compile import FILES, classify_log
+   if not set(FILES).issubset(LOCK):return 'native-mode-diagnostic-invalid'
+   return classify_log(root,log_path)
   return 'native-mode-'+phase+'-failed'
  except Exception:return 'native-mode-diagnostic-invalid'

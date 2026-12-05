@@ -100,6 +100,18 @@ jobs:
           fi
           echo 'ADDON_FAILURE_BEST_EFFORT_TESTS_PASS cases=9'
 
+      - name: Run RootHide dependency parser tests before secret injection
+        shell: bash
+        run: |
+          set +e
+          python3 .github/scripts/test_roothide_dependencies.py >/dev/null 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo 'ADDON_DEPENDENCY_TESTS_FAILED category=synthetic-regression'
+            exit "$rc"
+          fi
+          echo 'ADDON_DEPENDENCY_TESTS_PASS cases=5 scope=dependency-parser-unit-only'
+
       - name: Install signer
         shell: bash
         run: |

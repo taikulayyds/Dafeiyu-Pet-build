@@ -66,8 +66,15 @@ class ContextTests(unittest.TestCase):
   for text in (good.replace(str(self.root),'/secret'),good.replace('line 98','line 0'),good.replace('line 98','line 9999'),good.replace('run_native_gui.py','evil\nrun_native_gui.py')):self.assertEqual(f.trace_frames(self.root,text),'none')
  def test_fixed_bound(self):
   text=''.join(self.trace(2,n) for n in range(1,145));r=f.trace_frames(self.root,text);self.assertLessEqual(len(r.split(',')),6);self.assertLess(len(self.get()),400)
+ def test_test13_dependency_precheck_line_mapping(self):
+  cfg=f.LOCK['files']['1'];self.assertEqual(cfg['line_count'],62)
+  self.assertEqual(cfg['lines']['12'],6);self.assertEqual(cfg['lines']['13'],6)
+  self.assertEqual(cfg['lines']['14'],2);self.assertEqual(cfg['lines']['15'],2)
+  self.assertEqual(cfg['lines']['18'],4);self.assertEqual(cfg['lines']['19'],5)
+  self.assertEqual(f.LOCK['source_sha'],'a53af731257c0f7a18a859861318fcc93a6e467d')
+  self.assertEqual(f.LOCK['manifest_sha256'],'1e8f7d54a57df0ac02067d0e9be82c24ab1964bbb48220e477e08780dc19319d')
  def test_integration_gate_unchanged(self):
   current=(pathlib.Path(__file__).with_name('addon_channel.py')).read_bytes();start=current.index(b"    if rc != 0 or timed or state['overflow']:");end=current.index(b"    if timed: fail('compile','timeout')",start)
   # Fixed baseline hash avoids dependence on historical commits in shallow CI checkout.
-  self.assertEqual(hashlib.sha256(current[:start]+current[end:]).hexdigest(),'ea5f738d33e48750807a7f177e4d0b1092dfefd81b2918f2d92369e74066f60d')
+  self.assertEqual(hashlib.sha256(current[:start]+current[end:]).hexdigest(),'a6e3b85dc1716142e335a1c625ee5d69a3eaffc3157d5e2059929b8b82c144de')
 if __name__=='__main__':unittest.main()

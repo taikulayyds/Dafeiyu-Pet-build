@@ -402,6 +402,138 @@ def check_code_signature(data, off, size, expected_id, linkedit):
     return True
 
 
+SUBSTRATE_PATH = '@loader_path/.jbroot/usr/lib/libsubstrate.dylib'
+CANONICAL_DEPENDENCIES = {
+    '/System/Library/Frameworks/Foundation.framework/Foundation': 'Foundation',
+    '/System/Library/Frameworks/UIKit.framework/UIKit': 'UIKit',
+    '/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation': 'CoreFoundation',
+    '/System/Library/PrivateFrameworks/Preferences.framework/Preferences': 'Preferences',
+    '/usr/lib/libobjc.A.dylib': 'objc',
+    '/usr/lib/libSystem.B.dylib': 'system',
+}
+
+def _dependency_audit(data, bridge):
+    """Bounded dependency/import audit only; never verifies or bypasses signatures.
+
+    Shared by production parse_slice and dependency-parser unit tests. Chained
+    import format 1 is supported; pointer formats (including 12) are not decoded.
+    """
+    import struct
+    def reject(category='dependency-layout'):
+        fail('validate',category)
+    def span(off,size,limit=None):
+        if off<0 or size<0 or off>len(data) or size>len(data)-off:
+            reject()
+        if limit is not None and off+size>limit: reject()
+    def read(fmt,off,limit=None):
+        span(off,struct.calcsize(fmt),limit)
+        return struct.unpack_from(fmt,data,off)
+    def name(off,limit,controls=False):
+        span(off,0,limit)
+        value=cstring(data,off,limit)
+        if not value or (not controls and any(ord(c)<32 for c in value)):
+            reject('dependency-name')
+        return value
+    def disjoint(a,z,b,n):
+        return a+z<=b or b+n<=a
+
+    magic,cpu,sub,kind,count,size,flags,reserved=read('<8I',0)
+    if magic!=0xfeedfacf or cpu!=CPU_ARM64 or kind!=6 or not 0<count<=4096:
+        reject('macho-header')
+    end=32+size; span(32,size)
+    deps=[]; commands=[]; fixups=[]; symtabs=[]; pos=32
+    for _ in range(count):
+        cmd,z=read('<II',pos,end)
+        if z<8 or z%8: reject('load-command')
+        span(pos,z,end)
+        if cmd&0x7fffffff in (0xc,0x18,0x1f,0x20,0x23):
+            if z<24: reject('dylib-command')
+            start=read('<I',pos+8,pos+z)[0]
+            if not 24<=start<z: reject('dylib-command')
+            deps.append(name(pos+start,pos+z)); commands.append(cmd)
+        elif cmd==0x80000034:
+            if z!=16: reject('chained-fixups-command')
+            fixups.append(read('<II',pos+8,pos+z))
+        elif cmd==2:
+            if z!=24: reject('symtab')
+            symtabs.append(read('<4I',pos+8,pos+z))
+        pos+=z
+    if pos!=end: reject('load-command')
+    if len(deps)!=len(set(deps)): reject('dependency-set')
+    families=[]
+    for dep,cmd in zip(deps,commands):
+        if cmd!=0xc: reject('dependency-command')
+        family=CANONICAL_DEPENDENCIES.get(dep)
+        if dep==SUBSTRATE_PATH and bridge: family='Substrate'
+        if family is None: reject('dependency')
+        families.append(family)
+    required={'Foundation','UIKit','CoreFoundation','Preferences'}|({'Substrate'} if bridge else set())
+    if not required.issubset(families): reject('dependency-set')
+    if len(fixups)!=1 or len(symtabs)!=1: reject('dependency-tables')
+    base,length=fixups[0]; span(base,length)
+    if base<end or length<28: reject('chained-fixups-bounds')
+    limit=base+length
+    version,starts,imports,symbols,n,fmt,sfmt=read('<7I',base,limit)
+    if (version,fmt,sfmt)!=(0,1,0): reject('chained-import-format')
+    if not 28<=starts<imports<=symbols<=length: reject('chained-fixups-offset')
+    if n>1000000 or n*4>symbols-imports: reject('chained-import-bounds')
+    # Validate starts containers, but deliberately do not traverse pointer chains.
+    segments=read('<I',base+starts,base+imports)[0]
+    table_end=starts+4+segments*4
+    if segments>4096 or table_end>imports: reject('chained-starts')
+    regions=[]
+    for i in range(segments):
+        rel=read('<I',base+starts+4+i*4,base+imports)[0]
+        if not rel: continue
+        at=base+starts+rel
+        if at<base+table_end: reject('chained-starts')
+        z=read('<I',at,base+imports)[0]
+        if z<22: reject('chained-starts')
+        span(at,z,base+imports)
+        pages=read('<H',at+20,at+z)[0]
+        if 22+pages*2>z or any(not disjoint(at,z,a,b) for a,b in regions):
+            reject('chained-starts')
+        regions.append((at,z))
+    chained=[]; seen=set()
+    for i in range(n):
+        value=read('<I',base+imports+4*i,base+symbols)[0]
+        ordinal=value&255
+        if ordinal>=128: ordinal-=256
+        if ordinal not in (-3,-2,-1,0) and not 1<=ordinal<=len(deps):
+            reject('dependency-ordinal')
+        symbol=name(base+symbols+(value>>9),limit)
+        if symbol in seen: reject('dependency-import-duplicate')
+        seen.add(symbol)
+        if symbol=='_MSHookMessageEx':
+            chained.append((ordinal,bool(value&256)))
+    symoff,nsyms,stroff,strsize=symtabs[0]
+    if nsyms>1000000: reject('symtab-bounds')
+    span(symoff,nsyms*16); span(stroff,strsize)
+    if symoff<end or stroff<symoff+nsyms*16:
+        reject('dependency-symtab-layout')
+    if not disjoint(symoff,nsyms*16,base,length) or not disjoint(stroff,strsize,base,length):
+        reject('dependency-symtab-layout')
+    nlist=[]; seen=set()
+    for i in range(nsyms):
+        idx,typ,sect,desc,value=read('<IBBHQ',symoff+16*i)
+        if idx>=strsize: reject('symtab-bounds')
+        if not idx: continue
+        symbol=name(stroff+idx,stroff+strsize,controls=True)
+        if symbol=='_MSHookMessageEx' or (not typ&0xe0 and typ&0x0e==0):
+            if symbol in seen: reject('dependency-symbol-duplicate')
+            seen.add(symbol)
+        if symbol=='_MSHookMessageEx':
+            nlist.append((desc>>8,bool(desc&0xc0),typ,sect,value))
+    ordinal=deps.index(SUBSTRATE_PATH)+1 if bridge else None
+    if bridge:
+        if chained!=[(ordinal,False)] or nlist!=[(ordinal,False,1,0,0)]:
+            reject('dependency-binding')
+    elif chained or nlist:
+        reject('dependency-binding')
+    return {'families':sorted(set(families)-{'objc','system'}),
+            'substrate_ordinal':ordinal,'chained_hook':chained,'nlist_hook':nlist,
+            'chained_import_format':fmt,'chained_import_count':n}
+
 def parse_slice(data, expected_install, expected_sign, bridge, arch):
     import struct
     if len(data)<32: fail('validate','macho-header')
@@ -412,7 +544,7 @@ def parse_slice(data, expected_install, expected_sign, bridge, arch):
     if sub!=expected_sub: fail('validate','arch-mismatch')
     end=32+szcmds
     if end>len(data): fail('validate','load-commands')
-    pos=32; deps=[]; ids=[]; build=[]; sigs=[]; sym=None; objc_sizes=[]; linkedit=[]
+    pos=32; deps=[]; dep_commands=[]; ids=[]; build=[]; sigs=[]; sym=None; objc_sizes=[]; linkedit=[]; fixups=[]
     for _ in range(ncmds):
         if pos+8>end: fail('validate','load-command')
         cmd,csz=struct.unpack_from('<II',data,pos)
@@ -422,7 +554,12 @@ def parse_slice(data, expected_install, expected_sign, bridge, arch):
             if csz<24: fail('validate','dylib-command')
             no=struct.unpack_from('<I',data,pos+8)[0]
             name=cstring(data,pos+no,pos+csz)
-            (ids if base==0xd else deps).append(name)
+            if base==0xd: ids.append(name)
+            else:
+                deps.append(name); dep_commands.append(cmd)
+        elif cmd==0x80000034:
+            if csz!=16: fail('validate','chained-fixups-command')
+            fixups.append(struct.unpack_from('<II',data,pos+8))
         elif cmd==0x32:
             if csz<24: fail('validate','build-command')
             platform,minos,sdk,nt=struct.unpack_from('<IIII',data,pos+8)
@@ -449,18 +586,8 @@ def parse_slice(data, expected_install, expected_sign, bridge, arch):
                 if sn==b'__objc_classlist': objc_sizes.append(ssz)
         pos+=csz
     if pos!=end or ids!=[expected_install] or len(build)!=1 or build[0][0]!=2 or build[0][1]!=0x00100000 or len(sigs)!=1 or len(linkedit)!=1: fail('validate','load-command-policy')
-    families=[]
-    for dep in deps:
-        if dep.endswith('/Foundation.framework/Foundation'): fam='Foundation'
-        elif dep.endswith('/UIKit.framework/UIKit'): fam='UIKit'
-        elif dep.endswith('/CoreFoundation.framework/CoreFoundation'): fam='CoreFoundation'
-        elif dep.endswith('/Preferences.framework/Preferences'): fam='Preferences'
-        elif 'substrate' in dep.lower() and (dep.startswith('/Library/Frameworks/') or dep.startswith('/usr/lib/')): fam='Substrate'
-        elif dep in ('/usr/lib/libobjc.A.dylib','/usr/lib/libSystem.B.dylib'): fam='objc' if 'objc' in dep else 'system'
-        else: fail('validate','dependency')
-        families.append(fam)
-    required={'Foundation','UIKit','CoreFoundation','Preferences'}|({'Substrate'} if bridge else set())
-    if len(families)!=len(set(families)) or not required.issubset(families): fail('validate','dependency-set')
+    dependency=_dependency_audit(data,bridge)
+    families=dependency['families']
     check_code_signature(data,sigs[0][0],sigs[0][1],expected_sign,linkedit[0])
     if sym is None: fail('validate','objc-symbols')
     symoff,nsyms,stroff,strsize=sym

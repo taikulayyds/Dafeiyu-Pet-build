@@ -1,6 +1,6 @@
 {
-  "source_sha": "a53af731257c0f7a18a859861318fcc93a6e467d",
-  "manifest_sha256": "1e8f7d54a57df0ac02067d0e9be82c24ab1964bbb48220e477e08780dc19319d",
+  "source_sha": "180d04414f2e11ac1ff6d6009dc7db2060941927",
+  "manifest_sha256": "c3c6e09e1a1c46f50db935401b5d1a1c06b857cc62f2597f683c701fd98f9f24",
   "hashes": {
     "preferences/include/Preferences/PSSpecifier.h": "827a722eb3ef22de02da8440af40e7a23553b3b9abe7b9d7e33e4c1eeb27241d",
     "preferences/source/PetDFYAddonMode.h": "29de312bde6964da04bce09f63c4dfdbb6f98c757fdf2d811a064ad70adfe331",
@@ -8,7 +8,7 @@
     "preferences/source/PetDFYAddonRootListController.m": "31adf8f49bb23f4770fe443a84af55e0f0eeb66fd21d9942ad66d77a01468a7d",
     "preferences/tests/native_mode/main.m": "019f91529672347927e67e19ca82e382f54094a0ef5347fbd64e1290677c3388",
     "preferences/tests/native_mode/run.py": "d093728b1471f3d5456b48e1b04653c6d6ba50eaf8d1b7e0e370ae80f4fa8cce",
-    "scripts/build_preferences_macos.py": "4c18c961d174d526fe043a21e6938af2a78b28d1411cafbd2bceab8c7cc45231",
+    "scripts/build_preferences_macos.py": "756d29624643875728bedb3b8a6072a762b0f2bf32f9190bb1664e47b716b791",
     "scripts/run_native_gui.py": "387e9687b161eda1544e24bf659214b1c8b557b018d3d53f2b33f6ee78393643",
     "preferences/tests/native_gui/main.m": "2fd49a3509c3eea21fa0790f4678a653f66ffb4cfb38850789868b10577ee8bc",
     "scripts/run_native_lifecycle.py": "8aca5d1480d485c1d3b27c57956897e70c5cb8908c5e856f336b3526ebb8e5fa",

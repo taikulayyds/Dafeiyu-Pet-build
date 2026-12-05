@@ -1,19 +1,19 @@
 {
-  "source_sha": "edf3bcb499b57db90d7c72024fff5c15f252f312",
-  "manifest_sha256": "e809913c57609d33d95b3d9ae877ffceaeab2b3ef7a09a9ffd199a1709bcacd1",
+  "source_sha": "930aca92e178cf2ce57a6a8719f420db95559604",
+  "manifest_sha256": "a4c3ff973400b3399f2e2b8a0e0d334a32982627dcef7a0eeb080afd6ff88c4d",
   "hashes": {
     "preferences/include/Preferences/PSSpecifier.h": "827a722eb3ef22de02da8440af40e7a23553b3b9abe7b9d7e33e4c1eeb27241d",
     "preferences/source/PetDFYAddonMode.h": "29de312bde6964da04bce09f63c4dfdbb6f98c757fdf2d811a064ad70adfe331",
     "preferences/source/PetDFYAddonRootListController.h": "cc220e9e707c043a05ef7591bdcb59c2190d38c9fa4e4059399d68980f43031c",
     "preferences/source/PetDFYAddonRootListController.m": "31adf8f49bb23f4770fe443a84af55e0f0eeb66fd21d9942ad66d77a01468a7d",
     "preferences/tests/native_mode/main.m": "019f91529672347927e67e19ca82e382f54094a0ef5347fbd64e1290677c3388",
-    "preferences/tests/native_mode/run.py": "566c0c23bc62cc53a40a78db8c177d7adc3587a97711529024be72ffbd20cb13",
+    "preferences/tests/native_mode/run.py": "d093728b1471f3d5456b48e1b04653c6d6ba50eaf8d1b7e0e370ae80f4fa8cce",
     "scripts/build_preferences_macos.py": "70ad4af07ba9896070735486c80a9d9730da89110b49a91b89899801f18956e4",
     "scripts/run_native_gui.py": "387e9687b161eda1544e24bf659214b1c8b557b018d3d53f2b33f6ee78393643",
     "preferences/tests/native_gui/main.m": "2fd49a3509c3eea21fa0790f4678a653f66ffb4cfb38850789868b10577ee8bc",
     "scripts/run_native_lifecycle.py": "8aca5d1480d485c1d3b27c57956897e70c5cb8908c5e856f336b3526ebb8e5fa",
     "preferences/tests/native_lifecycle/main.m": "de0de4cb1583153aab7d74629de77bebe226a42b345b0521834c36fb580b03d4",
-    "preferences/bridge/PetDFYAddonActionRoute.h": "05a5fa8289378d06ba355cfbe3d2e77b1517a6ff9821a0b97fbf13104d821be8",
+    "preferences/bridge/PetDFYAddonActionRoute.h": "072dae2fa1122f50cf7f7402a7ed67c4d3510c8dfd40df7eeaaafe46383dc05b",
     "scripts/component_contract.py": "f23763b6403e3ff80b7a79289c9e0b101b0684c7969625cf579bfeba11a6a3d5"
   },
   "files": {

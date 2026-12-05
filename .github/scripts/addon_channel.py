@@ -140,7 +140,7 @@ def _strict_json_object(pairs):
 def _native_manifest_digest(project):
     root=pathlib.Path(project)
     paths=[p for p in (root/'preferences').rglob('*') if p.is_file() and '__pycache__' not in p.parts]
-    paths += [root/'scripts'/n for n in ('build_preferences_macos.py','run_native_gui.py','validate_preferences.py','component_contract.py','vendor/metadata_audit.py','vendor/signature_primitives.py')]
+    paths += [root/'scripts'/n for n in ('build_preferences_macos.py','run_native_gui.py','run_native_lifecycle.py','validate_preferences.py','component_contract.py','vendor/metadata_audit.py','vendor/signature_primitives.py')]
     manifest={}
     for p in sorted(paths):
         if p.is_symlink() or not p.is_file(): raise ValueError()
@@ -261,10 +261,18 @@ def execute_private(command, cwd, env, log_path, timeout=900, sandbox=True):
     reader.join()
     if rc != 0 or timed or state['overflow']:
         try:
+            from lifecycle_context import context as lifecycle_context
+            print(lifecycle_context(cwd,env.get('PETDFY_SOURCE_SHA',''),_native_manifest_digest),flush=True)
+        except Exception:
+            pass
+        try:
             from failure_context import context
             print(context(cwd,env.get('PETDFY_SOURCE_SHA',''),_native_manifest_digest,log_path),flush=True)
         except Exception:
-            print('ADDON_FAILURE_CONTEXT binding=invalid mode=unread phase=none log=unread frames=none',flush=True)
+            try:
+                print('ADDON_FAILURE_CONTEXT binding=invalid mode=unread phase=none log=unread frames=none',flush=True)
+            except Exception:
+                pass
     if timed: fail('compile','timeout')
     if state['overflow']: fail('compile','log-limit')
     if rc != 0:

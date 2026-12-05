@@ -40,13 +40,19 @@ class EvidenceTests(unittest.TestCase):
   from test_addon_channel import synthetic_evidence
   rows=[{'sha256':'a'*64},{'sha256':'b'*64}];original=synthetic_evidence(rows)
   addon_evidence.validate(original,rows)
-  for mutation in ('status','hash','raw','script','platform','count'):
+  for mutation in ('status','hash','raw','script','platform','count','lifecycle-status','lifecycle-hash','lifecycle-extra','lifecycle-terminal','lifecycle-overflow','lifecycle-event'):
    bad=copy.deepcopy(original)
    if mutation=='status':bad['uikit_fixture']['status']='SKIP'
    elif mutation=='hash':bad['uikit_fixture']['source_manifest_sha256']='0'*64
    elif mutation=='raw':bad['uikit_fixture']['log']='synthetic secret'
    elif mutation=='script':del bad['source_manifest']['scripts/run_native_gui.py']
    elif mutation=='platform':bad['apple_build']['platform']='Linux'
-   else:bad['uikit_fixture']['cases']=True
+   elif mutation=='count':bad['uikit_fixture']['cases']=True
+   elif mutation=='lifecycle-status':bad['uikit_lifecycle']['status']='SKIP'
+   elif mutation=='lifecycle-hash':bad['uikit_lifecycle']['source_manifest_sha256']='0'*64
+   elif mutation=='lifecycle-extra':bad['uikit_lifecycle']['private_log']='synthetic secret'
+   elif mutation=='lifecycle-terminal':bad['uikit_lifecycle']['arms'][0]['terminal']=True
+   elif mutation=='lifecycle-overflow':bad['uikit_lifecycle']['arms'][1]['overflow']=True
+   else:bad['uikit_lifecycle']['arms'][0]['events'][0]['event']=999
    with self.subTest(mutation=mutation),self.assertRaises(ValueError):addon_evidence.validate(bad,rows)
 if __name__=='__main__':unittest.main(verbosity=2)

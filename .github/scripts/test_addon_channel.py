@@ -18,9 +18,12 @@ def fake_inspect(path,name):
 
 def synthetic_evidence(rows):
     import addon_evidence as e
-    m={'scripts/'+n:'b'*64 for n in e.SCRIPTS};m['preferences/tests/native_gui/main.m']='c'*64
+    m={'scripts/'+n:'b'*64 for n in e.SCRIPTS};m['preferences/tests/native_gui/main.m']='c'*64;m['preferences/tests/native_lifecycle/main.m']='e'*64
     f={'schema_version':1,'platform':'iOS Simulator','framework':'UIKit','status':'PASS','source_manifest_sha256':e.digest(m),'harness_sha256':'c'*64,'cases':10,'simulator_runtime':'26.0','simulator_arch':'arm64'}
-    return {'source_manifest':m,'apple_build':{'platform':'Darwin','architectures':['arm64','arm64e']},'audits':{n:{'sha256':r['sha256'],'normalized_receipt_sha256':'d'*64} for n,r in zip(('prefs','bridge'),rows)},'uikit_fixture':f}
+    nonce='f'*48
+    def arm(name,event):return {'schema_version':1,'nonce':nonce,'source_manifest_sha256':e.digest(m),'arm':name,'status':'PASS','terminal':2,'route_returned':True,'overflow':False,'events':[{'seq':1,'event':event,'flags':31,'appearances':1}]}
+    life={'schema_version':1,'platform':'iOS Simulator','framework':'UIKit','status':'PASS','scope':'diagnostic-only','source_manifest_sha256':e.digest(m),'runner_sha256':'b'*64,'harness_sha256':'e'*64,'arms':[arm('baseline',6),arm('layout',6)],'interpretation':'window-present-both'}
+    return {'source_manifest':m,'apple_build':{'platform':'Darwin','architectures':['arm64','arm64e']},'audits':{n:{'sha256':r['sha256'],'normalized_receipt_sha256':'d'*64} for n,r in zip(('prefs','bridge'),rows)},'uikit_fixture':f,'uikit_lifecycle':life}
 
 class BoundaryTests(unittest.TestCase):
     def test_inputs_are_exact(self):

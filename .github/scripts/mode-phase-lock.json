@@ -4,6 +4,6 @@
   "preferences/source/PetDFYAddonRootListController.h": "cc220e9e707c043a05ef7591bdcb59c2190d38c9fa4e4059399d68980f43031c",
   "preferences/source/PetDFYAddonRootListController.m": "31adf8f49bb23f4770fe443a84af55e0f0eeb66fd21d9942ad66d77a01468a7d",
   "preferences/tests/native_mode/main.m": "019f91529672347927e67e19ca82e382f54094a0ef5347fbd64e1290677c3388",
-  "preferences/tests/native_mode/run.py": "a1d8850225b01839ccb8e493b1b235a66c661c856aa8a1ec8194017a888d5a53",
+  "preferences/tests/native_mode/run.py": "566c0c23bc62cc53a40a78db8c177d7adc3587a97711529024be72ffbd20cb13",
   "scripts/build_preferences_macos.py": "3aaa8c7150b260c5f7e3e66f582150717c347596fc508df72eaa5ad5ac147118"
 }

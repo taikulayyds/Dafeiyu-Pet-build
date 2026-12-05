@@ -78,6 +78,13 @@ jobs:
             exit "$rc"
           fi
           echo 'ADDON_MODE_COMPILE_TESTS_PASS cases=18'
+          python3 .github/scripts/test_sdk_compile.py >/dev/null 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo 'ADDON_SDK_DIAGNOSTIC_TESTS_FAILED'
+            exit "$rc"
+          fi
+          echo 'ADDON_SDK_DIAGNOSTIC_TESTS_PASS cases=12'
 
       - name: Install signer
         shell: bash

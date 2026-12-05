@@ -67,7 +67,8 @@ def classify_log(project, log_path):
                     kind = 'source-type'
                 return f'native-mode-compile-{kind}-file-{ident}-line-{number}'
             if re.fullmatch(r'/Applications/[^\r\n]+/iPhoneSimulator[0-9.]*\.sdk/[^\r\n]+', path):
-                return 'native-mode-compile-sdk-error'
+                from sdk_compile import describe
+                return 'native-mode-compile-sdk-error' + describe(lines)
         if any(l.startswith('ld: ') for l in lines):
             return 'native-mode-compile-link-other'
         if any(re.fullmatch(r'clang: error: .{1,4096}', l) for l in lines):

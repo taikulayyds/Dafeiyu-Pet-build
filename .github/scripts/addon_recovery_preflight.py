@@ -49,9 +49,25 @@ def child(root):
  command+=['-fobjc-arc','-fblocks',str(source),'-framework','UIKit','-framework','Foundation','-framework','CoreFoundation']
  if framework:command+=['-framework','Preferences']
  command+=['-o',str(root/'public')]
- rc,out,err=execute(command,timeout=120);text=(out+err).decode(errors='replace');lines=text.splitlines()
- row={'exit':rc,'preferences_interface':framework is not None,'sdk':describe(lines),'missing_uiutilities':bool(re.search(r"fatal error: 'UIUtilities/UIDefines.h' file not found",text))}
- print('RECOVERY_SDK '+json.dumps(row,sort_keys=True),flush=True)
+ from recovery_sdk import details,missing_subframework
+ def compile_case(label,cmd):
+  rc,out,err=execute(cmd,timeout=120);text=(out+err).decode(errors='replace')
+  row={'case':label,'exit':rc,'preferences_interface':framework is not None,'sdk':describe(text.splitlines()),'details':details(text)}
+  print('RECOVERY_SDK '+json.dumps(row,sort_keys=True),flush=True)
+  return rc,text
+ rc,text=compile_case('baseline',command)
+ public=list(command)
+ if framework:
+  i=public.index('-F');del public[i:i+2]
+  i=public.index('Preferences');del public[i-1:i+1]
+ prc,_=compile_case('public-headers-link',public)
+ if rc and prc==0 and framework:
+  linkonly=list(command);i=linkonly.index('-F');linkonly[i:i+2]=['-Xlinker','-F','-Xlinker',str(framework.parent)]
+  compile_case('linker-only-private-search',linkonly)
+ sub=missing_subframework(text,sdk)
+ if rc and sub:
+  withsub=list(command);withsub[4:4]=['-F',str(sub)]
+  compile_case('confirmed-subframework-search',withsub)
 
 def main():
  if len(sys.argv)==3 and sys.argv[1]=='child':child(pathlib.Path(sys.argv[2]));return

@@ -2,6 +2,8 @@
 """Isolated private Addon build; emits only validated binaries and bounded receipt."""
 import base64, hashlib, json, os, pathlib, re, shutil, stat, subprocess, sys, tempfile, threading, urllib.error, urllib.parse, urllib.request
 
+from mode_phase import classify as classify_mode_phase
+
 REPO = 'taikulayyds/petdfyvoice-reconstructed'
 SOURCE_DIR = 'petdfy-addon'
 ENTRY = 'scripts/build_preferences_macos.py'
@@ -260,6 +262,8 @@ def execute_private(command, cwd, env, log_path, timeout=900, sandbox=True):
     if timed: fail('compile','timeout')
     if state['overflow']: fail('compile','log-limit')
     if rc != 0:
+        mode_category=classify_mode_phase(cwd,env.get('PETDFY_SOURCE_SHA',''),_native_manifest_digest)
+        if mode_category: fail('compile',mode_category)
         category=classify_private_build_failure(cwd)
         if category=='native-fixture': category=classify_native_failure(cwd,log_path)
         fail('compile',category)
@@ -591,6 +595,7 @@ def run_build():
         token=None
         scrub_parent_env()
         stage='compile'; env=build_environment(runner_temp)
+        env['PETDFY_SOURCE_SHA']=sha
         toolchain=get_toolchain()
         log=pathlib.Path(runner_temp)/'petdfy-addon-private-build.log'
         if sys.platform!='darwin': fail('compile','not-macos')

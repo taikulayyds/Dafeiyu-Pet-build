@@ -1,0 +1,7 @@
+{
+  "preferences/include/Preferences/PSSpecifier.h": "827a722eb3ef22de02da8440af40e7a23553b3b9abe7b9d7e33e4c1eeb27241d",
+  "preferences/source/PetDFYAddonMode.h": "29de312bde6964da04bce09f63c4dfdbb6f98c757fdf2d811a064ad70adfe331",
+  "preferences/tests/native_mode/main.m": "019f91529672347927e67e19ca82e382f54094a0ef5347fbd64e1290677c3388",
+  "preferences/tests/native_mode/run.py": "a1d8850225b01839ccb8e493b1b235a66c661c856aa8a1ec8194017a888d5a53",
+  "scripts/build_preferences_macos.py": "3aaa8c7150b260c5f7e3e66f582150717c347596fc508df72eaa5ad5ac147118"
+}

@@ -64,6 +64,13 @@ jobs:
             exit "$rc"
           fi
           echo 'ADDON_BOUNDARY_TESTS_PASS cases=21'
+          python3 .github/scripts/test_mode_phase.py >/dev/null 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo 'ADDON_MODE_DIAGNOSTIC_TESTS_FAILED'
+            exit "$rc"
+          fi
+          echo 'ADDON_MODE_DIAGNOSTIC_TESTS_PASS cases=12'
 
       - name: Install signer
         shell: bash

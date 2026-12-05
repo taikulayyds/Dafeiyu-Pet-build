@@ -259,6 +259,12 @@ def execute_private(command, cwd, env, log_path, timeout=900, sandbox=True):
         except Exception: pass
         rc=proc.wait()
     reader.join()
+    if rc != 0 or timed or state['overflow']:
+        try:
+            from failure_context import context
+            print(context(cwd,env.get('PETDFY_SOURCE_SHA',''),_native_manifest_digest,log_path),flush=True)
+        except Exception:
+            print('ADDON_FAILURE_CONTEXT binding=invalid mode=unread phase=none log=unread frames=none',flush=True)
     if timed: fail('compile','timeout')
     if state['overflow']: fail('compile','log-limit')
     if rc != 0:

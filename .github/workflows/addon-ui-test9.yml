@@ -85,6 +85,13 @@ jobs:
             exit "$rc"
           fi
           echo 'ADDON_SDK_DIAGNOSTIC_TESTS_PASS cases=12'
+          python3 .github/scripts/test_failure_context.py >/dev/null 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            echo 'ADDON_FAILURE_CONTEXT_TESTS_FAILED'
+            exit "$rc"
+          fi
+          echo 'ADDON_FAILURE_CONTEXT_TESTS_PASS cases=26'
 
       - name: Install signer
         shell: bash

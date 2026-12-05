@@ -41,7 +41,7 @@ jobs:
           persist-credentials: false
           show-progress: false
       - name: Public Simulator comparisons without source or secret
-        run: python3 .github/scripts/addon_preflight.py
+        run: python3 .github/scripts/addon_recovery_preflight.py
   native-components:
     if: ${{ inputs.preflight_only != true && github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.ref == 'refs/heads/test/addon-ui-test9-macos' }}
     runs-on: macos-26

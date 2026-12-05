@@ -71,8 +71,8 @@ class ContextTests(unittest.TestCase):
   self.assertEqual(cfg['lines']['12'],6);self.assertEqual(cfg['lines']['13'],6)
   self.assertEqual(cfg['lines']['14'],2);self.assertEqual(cfg['lines']['15'],2)
   self.assertEqual(cfg['lines']['18'],4);self.assertEqual(cfg['lines']['19'],5)
-  self.assertEqual(f.LOCK['source_sha'],'180d04414f2e11ac1ff6d6009dc7db2060941927')
-  self.assertEqual(f.LOCK['manifest_sha256'],'c3c6e09e1a1c46f50db935401b5d1a1c06b857cc62f2597f683c701fd98f9f24')
+  self.assertEqual(f.LOCK['source_sha'],'fb894184be81def8bc2731fe80a693ae8c5da9eb')
+  self.assertEqual(f.LOCK['manifest_sha256'],'b9cb2a4cd299eeca5ef24442c32ec721059585fbaea4aa5873f69500d38ffe79')
  def test_integration_gate_unchanged(self):
   current=(pathlib.Path(__file__).with_name('addon_channel.py')).read_bytes();start=current.index(b"    if rc != 0 or timed or state['overflow']:");end=current.index(b"    if timed: fail('compile','timeout')",start)
   # Fixed baseline hash avoids dependence on historical commits in shallow CI checkout.

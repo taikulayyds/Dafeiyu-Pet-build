@@ -1,6 +1,6 @@
 {
-  "source_sha": "180d04414f2e11ac1ff6d6009dc7db2060941927",
-  "manifest_sha256": "c3c6e09e1a1c46f50db935401b5d1a1c06b857cc62f2597f683c701fd98f9f24",
+  "source_sha": "fb894184be81def8bc2731fe80a693ae8c5da9eb",
+  "manifest_sha256": "b9cb2a4cd299eeca5ef24442c32ec721059585fbaea4aa5873f69500d38ffe79",
   "hashes": {
     "preferences/include/Preferences/PSSpecifier.h": "827a722eb3ef22de02da8440af40e7a23553b3b9abe7b9d7e33e4c1eeb27241d",
     "preferences/source/PetDFYAddonMode.h": "29de312bde6964da04bce09f63c4dfdbb6f98c757fdf2d811a064ad70adfe331",
@@ -10,10 +10,10 @@
     "preferences/tests/native_mode/run.py": "d093728b1471f3d5456b48e1b04653c6d6ba50eaf8d1b7e0e370ae80f4fa8cce",
     "scripts/build_preferences_macos.py": "756d29624643875728bedb3b8a6072a762b0f2bf32f9190bb1664e47b716b791",
     "scripts/run_native_gui.py": "387e9687b161eda1544e24bf659214b1c8b557b018d3d53f2b33f6ee78393643",
-    "preferences/tests/native_gui/main.m": "2fd49a3509c3eea21fa0790f4678a653f66ffb4cfb38850789868b10577ee8bc",
+    "preferences/tests/native_gui/main.m": "8a3f34e5751b608d67d48afd4d6e7f7e2f98c57d9caab13add41f7922ae40178",
     "scripts/run_native_lifecycle.py": "8aca5d1480d485c1d3b27c57956897e70c5cb8908c5e856f336b3526ebb8e5fa",
     "preferences/tests/native_lifecycle/main.m": "de0de4cb1583153aab7d74629de77bebe226a42b345b0521834c36fb580b03d4",
-    "preferences/bridge/PetDFYAddonActionRoute.h": "072dae2fa1122f50cf7f7402a7ed67c4d3510c8dfd40df7eeaaafe46383dc05b",
+    "preferences/bridge/PetDFYAddonActionRoute.h": "9be57992aca07d0eb6cb549a5bb92b5c49febfc60fca740afc173e098cdb15ed",
     "scripts/component_contract.py": "10434b159f25c178f924c2c0bc6a7140820703c1e449285373f7bfdc94d3e524"
   },
   "files": {
@@ -234,7 +234,7 @@
     },
     "3": {
       "path": "preferences/tests/native_mode/run.py",
-      "line_count": 139,
+      "line_count": 143,
       "lines": {
         "2": 1,
         "3": 1,
@@ -363,7 +363,11 @@
         "136": 13,
         "137": 13,
         "138": 13,
-        "139": 13
+        "139": 13,
+        "140": 13,
+        "141": 13,
+        "142": 13,
+        "143": 13
       }
     },
     "4": {

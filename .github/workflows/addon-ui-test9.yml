@@ -1,161 +1,76 @@
-name: PetDFY Addon UI test9 native component build
+name: Coopanion Apple isolated TEST gate
 
 on:
   workflow_dispatch:
     inputs:
-      preflight_only:
-        description: 'Public-only no-secret Simulator diagnostics'
-        required: false
-        default: false
-        type: boolean
       source_repo:
-        description: 'Fixed private source repository'
+        description: Fixed private repository
         required: true
-        default: taikulayyds/petdfyvoice-reconstructed
+        default: taikulayyds/Dafeiyu-Pet
         type: string
       source_sha:
-        description: 'Exact full 40-character private source commit SHA'
+        description: Exact sealed private commit
         required: true
         type: string
       source_path:
-        description: 'Canonical source subtree (fixed to petdfy-addon)'
+        description: Fixed private snapshot root
         required: true
-        default: petdfy-addon
+        default: CoopanionSource
         type: string
-
 permissions:
   contents: read
-
 concurrency:
-  group: addon-ui-test9-${{ github.run_id }}
+  group: coopanion-apple-1611
   cancel-in-progress: false
-
 jobs:
-  simulator-preflight:
-    if: ${{ inputs.preflight_only == true && github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.ref == 'refs/heads/test/addon-ui-test9-macos' }}
+  apple-gate:
+    if: ${{ github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/coopanion-apple-1611' && github.run_attempt == 1 }}
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout public trusted orchestration
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           show-progress: false
-      - name: Public Simulator comparisons without source or secret
-        run: python3 .github/scripts/addon_recovery_preflight.py
-  native-components:
-    if: ${{ inputs.preflight_only != true && github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.event.repository.private == false && github.ref == 'refs/heads/test/addon-ui-test9-macos' }}
-    runs-on: macos-26
-    timeout-minutes: 30
-    steps:
-      - name: Checkout public orchestration only
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          show-progress: false
-
-      - name: Run offline boundary tests before secret injection
+          clean: true
+      - name: Local synthetic privacy boundary tests
         shell: bash
         run: |
-          set +e
-          python3 -m unittest discover -s .github/scripts -p 'test_addon_*.py' >/dev/null 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_BOUNDARY_TESTS_FAILED category=synthetic-regression'
-            exit "$rc"
+          if python3 -m unittest discover -s .github/scripts -p 'test_coopanion_*.py' >/dev/null 2>&1; then
+            echo 'COOPANION phase=tests category=ok'
+          else
+            echo 'COOPANION phase=tests category=gate-failed'
+            exit 1
           fi
-          echo 'ADDON_BOUNDARY_TESTS_PASS cases=21'
-          python3 .github/scripts/test_mode_phase.py >/dev/null 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_MODE_DIAGNOSTIC_TESTS_FAILED'
-            exit "$rc"
-          fi
-          echo 'ADDON_MODE_DIAGNOSTIC_TESTS_PASS cases=12'
-          python3 .github/scripts/test_mode_compile.py >/dev/null 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_MODE_COMPILE_TESTS_FAILED'
-            exit "$rc"
-          fi
-          echo 'ADDON_MODE_COMPILE_TESTS_PASS cases=18'
-          python3 .github/scripts/test_sdk_compile.py >/dev/null 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_SDK_DIAGNOSTIC_TESTS_FAILED'
-            exit "$rc"
-          fi
-          echo 'ADDON_SDK_DIAGNOSTIC_TESTS_PASS cases=12'
-          python3 .github/scripts/test_failure_context.py >/dev/null 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_FAILURE_CONTEXT_TESTS_FAILED'
-            exit "$rc"
-          fi
-          echo 'ADDON_FAILURE_CONTEXT_TESTS_PASS cases=26'
-          python3 .github/scripts/test_failure_best_effort.py >/dev/null 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_FAILURE_BEST_EFFORT_TESTS_FAILED'
-            exit "$rc"
-          fi
-          echo 'ADDON_FAILURE_BEST_EFFORT_TESTS_PASS cases=9'
-
-      - name: Run RootHide dependency parser tests before secret injection
+      - name: Frozen public dependencies before private token
         shell: bash
-        run: |
-          set +e
-          python3 .github/scripts/test_roothide_dependencies.py >/dev/null 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_DEPENDENCY_TESTS_FAILED category=synthetic-regression'
-            exit "$rc"
-          fi
-          echo 'ADDON_DEPENDENCY_TESTS_PASS cases=5 scope=dependency-parser-unit-only'
-
-      - name: Install signer
+        run: python3 .github/scripts/coopanion_channel.py prefetch
+      - name: Fetch exact bounded private manifest only
         shell: bash
-        run: |
-          set -euo pipefail
-          brew install ldid >/dev/null 2>&1 || { echo 'ADDON_TOOLCHAIN_FAILED category=signer-install'; exit 1; }
-
-      - name: Fetch exact source and build in isolated staging
         env:
           SOURCE_REPO: ${{ inputs.source_repo }}
           SOURCE_SHA: ${{ inputs.source_sha }}
           SOURCE_PATH: ${{ inputs.source_path }}
           GH_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+        run: python3 .github/scripts/coopanion_channel.py fetch
+      - name: Execute pinned Apple fixture without private credential
         shell: bash
-        run: |
-          set +e
-          python3 .github/scripts/addon_channel.py run
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            echo 'ADDON_WORKFLOW_FAILED category=private-build'
-            exit "$rc"
-          fi
-          exit 0
-
-      - name: Upload exact validated component allowlist
-        if: ${{ success() }}
-        uses: actions/upload-artifact@v4
+        run: python3 .github/scripts/coopanion_channel.py execute
+      - name: Retain only validated dylibs or bounded failure hash receipt
+        if: ${{ always() && !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: addon-ui-test9-${{ github.run_id }}-${{ github.run_attempt }}
+          name: coopanion-apple-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
-            ${{ runner.temp }}/petdfy-addon-ui-test9-artifacts/PetDFYAddonPrefs
-            ${{ runner.temp }}/petdfy-addon-ui-test9-artifacts/ZZZZZZPetDFYAddonSettingsBridge.dylib
-            ${{ runner.temp }}/petdfy-addon-ui-test9-artifacts/receipt.json
+            ${{ runner.temp }}/coopanion-private/artifacts/PetDFYCoopanion-arm64.dylib
+            ${{ runner.temp }}/coopanion-private/artifacts/PetDFYCoopanion-arm64e.dylib
+            ${{ runner.temp }}/coopanion-private/artifacts/receipt.json
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
-
-      - name: Remove private staging and local diagnostics
+          include-hidden-files: false
+      - name: Erase private source and raw diagnostics
         if: ${{ always() }}
         shell: bash
-        run: |
-          set +e
-          rm -rf "$RUNNER_TEMP/petdfy-addon-private-source" \
-                 "$RUNNER_TEMP/petdfy-addon-private-build.log" \
-                 "$RUNNER_TEMP/petdfy-addon-build-home" \
-                 "$RUNNER_TEMP/petdfy-addon-build-tmp" \
-                 "$RUNNER_TEMP/petdfy-addon-ui-test9-artifacts"
-          exit 0
+        run: python3 .github/scripts/coopanion_channel.py clean

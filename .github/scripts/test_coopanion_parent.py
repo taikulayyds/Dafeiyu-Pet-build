@@ -32,4 +32,12 @@ class ParentReview(unittest.TestCase):
    r=subprocess.run([sys.executable,c.__file__,'private-source-never-print'],env=dict(os.environ,RUNNER_TEMP=t),capture_output=True,text=True)
    self.assertNotEqual(r.returncode,0);self.assertNotIn('private-source-never-print',r.stdout+r.stderr)
    self.assertEqual(list(pathlib.Path(t).iterdir()),[])
+ def test_http403_diagnostic_no_private_text(self):
+  from unittest.mock import patch
+  import urllib.error,coopanion_channel as c
+  error=urllib.error.HTTPError('https://private.invalid/SECRET',403,'SECRET',{},None)
+  with patch.object(c.urllib.request.OpenerDirector,'open',side_effect=error),self.assertRaises(Gate):
+   c.download('https://api.github.com/repos/'+c.REPO+'/actions/workflows?per_page=100',{'Authorization':'Bearer SYNTHETIC_SECRET'},100)
+  self.assertEqual(c.transport_summary(),{'operation':'PRIVATE_WORKFLOWS','category':'HTTP_ERROR','status':403})
+  self.assertNotIn('SECRET',json.dumps(c.transport_summary()));c.TRANSPORT.clear()
 if __name__=='__main__':unittest.main()

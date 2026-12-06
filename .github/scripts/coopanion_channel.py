@@ -51,10 +51,27 @@ def binding(d):
 def verify(b,r): require(len(b)==r['size'] and sha(b)==r['sha256'] and oid(b)==r['oid'])
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): raise Gate()
+TRANSPORT={}
+def transport_summary():
+    out={}
+    if TRANSPORT.get('operation') in {'PRIVATE_WORKFLOWS','PRIVATE_RUNS','PRIVATE_CONTENTS','PRIVATE_BLOB','PUBLIC_SUPPORT'}:out['operation']=TRANSPORT['operation']
+    if TRANSPORT.get('category') in {'REQUEST','HTTP_ERROR','URL_ERROR','READ_OK'}:out['category']=TRANSPORT['category']
+    if type(TRANSPORT.get('status')) is int and 100<=TRANSPORT['status']<=599:out['status']=TRANSPORT['status']
+    return out
 def download(url, headers, limit):
+    operation='PUBLIC_SUPPORT'
+    if url.startswith('https://api.github.com/repos/'+REPO+'/'):
+        tail=url.split('/'+REPO+'/',1)[1]
+        operation='PRIVATE_WORKFLOWS' if tail.startswith('actions/workflows') else 'PRIVATE_RUNS' if tail.startswith('actions/runs') else 'PRIVATE_CONTENTS' if tail.startswith('contents/') else 'PRIVATE_BLOB'
+    TRANSPORT.clear();TRANSPORT.update(operation=operation,category='REQUEST')
     req=urllib.request.Request(url,headers=headers)
-    with urllib.request.build_opener(NoRedirect).open(req,timeout=90) as f:
-        b=f.read(limit+1); require(len(b)<=limit); return b
+    try:
+        with urllib.request.build_opener(NoRedirect).open(req,timeout=90) as f:
+            b=f.read(limit+1); require(len(b)<=limit);TRANSPORT['category']='READ_OK';return b
+    except urllib.error.HTTPError as e:
+        TRANSPORT.update(category='HTTP_ERROR',status=int(e.code));raise Gate() from None
+    except urllib.error.URLError:
+        TRANSPORT['category']='URL_ERROR';raise Gate() from None
 
 def prefetch(d):
     p=work(); require(not p.exists()); p.mkdir(mode=0o700)
@@ -212,6 +229,7 @@ def failure(phase):
         category=detail.get('apple_category','boundary')
     except Exception:pass
     r={'schema':1,'status':'FAIL','phase':phase,'category':category,'detail':detail,'run_id':os.environ.get('GITHUB_RUN_ID',''),'run_attempt':int(os.environ.get('GITHUB_RUN_ATTEMPT','0')),'public_sha':os.environ.get('GITHUB_SHA',''),'source_sha':d.get('source_sha',''),'nonce':d.get('nonce',''),'lock_sha256':sha(LOCKPATH.read_bytes())}
+    r['transport']=transport_summary()
     (a/'receipt.json').write_bytes(encoded(r)+b'\n')
     return category
 

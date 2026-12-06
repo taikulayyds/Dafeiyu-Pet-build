@@ -26,4 +26,10 @@ class ParentReview(unittest.TestCase):
  def test_scoped_runtime_failure(self):
   d,b,r,e=sample();r['status']='FAIL';r['category']='stage-timeout';self.assertEqual(safe_detail(b,r,d,e)['runtimeCategory'],'stage-timeout')
   r['category']='PRIVATE_SOURCE_SECRET';self.assertNotIn('runtimeCategory',safe_detail(b,r,d,e))
+ def test_invalid_cli_has_no_workspace_side_effect(self):
+  import os,tempfile,pathlib,subprocess,sys,coopanion_channel as c
+  with tempfile.TemporaryDirectory() as t:
+   r=subprocess.run([sys.executable,c.__file__,'private-source-never-print'],env=dict(os.environ,RUNNER_TEMP=t),capture_output=True,text=True)
+   self.assertNotEqual(r.returncode,0);self.assertNotIn('private-source-never-print',r.stdout+r.stderr)
+   self.assertEqual(list(pathlib.Path(t).iterdir()),[])
 if __name__=='__main__':unittest.main()

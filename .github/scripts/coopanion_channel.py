@@ -230,7 +230,7 @@ def main():
         # No exception repr, subprocess stderr, path, URL, token or source snippets.
         category='boundary'
         try:
-            if phase!='clean':category=failure(phase)
+            if phase not in ('clean','invalid'):category=failure(phase)
         except Exception:pass
         print('COOPANION phase='+phase+' category='+category); return 1
     return 0

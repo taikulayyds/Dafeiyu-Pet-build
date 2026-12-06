@@ -66,6 +66,7 @@ FIRST_FRAME_PHASES=set('SETUP WAIT_READY FIRST_TICK TICK COMMAND SNAPSHOT WAIT_D
 FIRST_FRAME_NATIVE_BOOLS=set('contextPresent kvcAvailable didFinishForwarded initialized ready closed inflight'.split())
 FIRST_FRAME_PAGE_BOOLS=set('dom loaded moduleEntry stage iframe moduleScript'.split())
 def first_frame_detail(gate,runtime,d):
+    if type(runtime) is dict and type(runtime.get('firstFrameDiagnostic')) is dict and type(runtime['firstFrameDiagnostic'].get('schema')) is int and runtime['firstFrameDiagnostic']['schema']==2:return first_frame_detail_v2(gate,runtime,d)
     f=gate.get('failure',{});b=gate.get('binding',{})
     if type(f) is not dict or f.get('phase')!='RUNTIME_VALIDATE' or f.get('category')!='WK_GATE_FAILED':return None
     if runtime.get('binding')!=b or runtime.get('status')!='FAIL' or runtime.get('category') not in RUNTIME:return None
@@ -136,3 +137,40 @@ def safe_detail(gate,runtime,d,env):
             seq=fs[-1].get('frameSequences',[])
             if isinstance(seq,list) and len(seq)<=12:out['framesObserved']=len(seq)
     return out
+
+# Schema 2 is additive only: strip strictly validated new fields, then reuse the
+# complete unchanged schema-1 scope, identity, manifest and payload checks.
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    base={'schema','phase','sourceSHA256','fixtureSHA256','native','pageQuery'}
+    extra={'closeReason','initEval','didFinishCount','finishPath','cache'}
+    if type(e) is not dict or set(e) not in (base|extra,base|extra|{'page'}):return None
+    if type(e['schema']) is not int or e['schema']!=2:return None
+    if type(e['closeReason']) is not str or e['closeReason'] not in {'NONE','JAVASCRIPT_ERROR','UNEXPECTED_NAVIGATION','OUTBOUND_SHAPE','OTHER'}:return None
+    if type(e['initEval']) is not str or e['initEval'] not in {'NOT_CALLED','PENDING','OK','JS_EXCEPTION','PROCESS_TERMINATED','OTHER_WK','OTHER_DOMAIN'}:return None
+    if type(e['didFinishCount']) is not int or not 0<=e['didFinishCount']<=3:return None
+    if type(e['finishPath']) is not str or e['finishPath'] not in {'NONE','INDEX','FRAME','OTHER'}:return None
+    cache=e['cache']
+    if type(cache) is not dict or set(cache)!={'TOP','CHILD'}:return None
+    bounded={}
+    for scope in ('TOP','CHILD'):
+        record=cache[scope]
+        if type(record) is not dict:return None
+        if set(record)=={'observation'} and record['observation']=='NOT_OBSERVED' and type(record['observation']) is str:
+            bounded[scope]={'observation':'NOT_OBSERVED'}
+        elif set(record)=={'observation','state'} and type(record['observation']) is str and record['observation']=='OBSERVED':
+            state=record['state']
+            if type(state) is not dict or set(state)!=FIRST_FRAME_PAGE_BOOLS|{'error','csp'}:return None
+            if not all(type(state[k]) is bool for k in FIRST_FRAME_PAGE_BOOLS):return None
+            if type(state['error']) is not str or state['error'] not in {'NONE','SCRIPT','RESOURCE','REJECTION'}:return None
+            if type(state['csp']) is not str or state['csp'] not in {'NONE','SCRIPT','FRAME','CONNECT','OTHER'}:return None
+            bounded[scope]={'observation':'OBSERVED','state':{k:state[k] for k in sorted(FIRST_FRAME_PAGE_BOOLS|{'error','csp'})}}
+        else:return None
+    old={k:e[k] for k in base};old['schema']=1
+    if 'page' in e:old['page']=e['page']
+    projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=first_frame_detail(gate,projected,d)
+    if validated is None:return None
+    validated.update(schema=2,closeReason=e['closeReason'],initEval=e['initEval'],didFinishCount=e['didFinishCount'],finishPath=e['finishPath'],cache=bounded)
+    return validated

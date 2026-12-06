@@ -53,4 +53,52 @@ class FirstFrameBoundary(unittest.TestCase):
         old=self.d['files'][0]['sha256'];self.d['files'][0]['sha256']='f'*64;self.rejected();self.d['files'][0]['sha256']=old
         self.binding['fixtureSHA256']['fixture/probe.js']='f'*64;self.rejected()
         self.env['GITHUB_SHA']='f'*40;self.assertEqual(self.detail(),{})
+class FirstFrameV2(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    def setUp(self):
+        FirstFrameBoundary.setUp(self)
+        self.e.update(schema=2,closeReason='JAVASCRIPT_ERROR',initEval='JS_EXCEPTION',didFinishCount=1,finishPath='INDEX',cache={'TOP':{'observation':'OBSERVED','state':copy.deepcopy(self.e['page'])},'CHILD':{'observation':'NOT_OBSERVED'}})
+    def test_v2_01_fixed_enums_and_not_observed(self):
+        for key,values in {'closeReason':['NONE','JAVASCRIPT_ERROR','UNEXPECTED_NAVIGATION','OUTBOUND_SHAPE','OTHER'],'initEval':['NOT_CALLED','PENDING','OK','JS_EXCEPTION','PROCESS_TERMINATED','OTHER_WK','OTHER_DOMAIN'],'finishPath':['NONE','INDEX','FRAME','OTHER']}.items():
+            for value in values:self.e[key]=value;self.assertEqual(self.detail()['firstFrameDiagnostic'][key],value)
+        self.e['cache']={k:{'observation':'NOT_OBSERVED'} for k in ('TOP','CHILD')}
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['cache'],self.e['cache'])
+    def test_v2_02_unknown_enum_and_exact_keys(self):
+        for key in ('closeReason','initEval','finishPath'):
+            old=self.e[key]
+            for bad in ('raw/path',None,[],1):self.e[key]=bad;self.rejected()
+            self.e[key]=old
+        for target in (self.e,self.e['cache'],self.e['cache']['TOP'],self.e['cache']['TOP']['state']):
+            target['raw']='NEVER_EXPOSE';self.rejected();del target['raw']
+    def test_v2_03_exact_types_and_saturation(self):
+        for value in (0,1,2,3):self.e['didFinishCount']=value;self.assertIn('firstFrameDiagnostic',self.detail())
+        for value in (-1,4,True,1.5,'1',None):self.e['didFinishCount']=value;self.rejected()
+        self.e['didFinishCount']=1
+        for key in ('dom','loaded','moduleEntry','stage','iframe','moduleScript'):
+            state=self.e['cache']['TOP']['state'];old=state[key];state[key]=1;self.rejected();state[key]=old
+        self.e['schema']=True;self.rejected()
+    def test_v2_04_hashes_binding_manifest(self):
+        for target,key in ((self.e,'sourceSHA256'),(self.e['fixtureSHA256'],'fixture/Fixture.m'),(self.e['fixtureSHA256'],'fixture/probe.js')):
+            old=target[key];target[key]='f'*64;self.rejected();target[key]=old
+        self.d['files'].append(dict(self.d['files'][0]));self.rejected();self.d['files'].pop()
+        self.d['files'][0]['sha256']='f'*64;self.rejected();self.d['files'][0]['sha256']='e'*64
+        self.r['binding']=dict(self.binding,nonce='drift');self.assertNotIn('firstFrameDiagnostic',self.detail())
+    def test_v2_05_original_failure_scope(self):
+        for target,key,value in ((self.g['failure'],'phase','SIMULATOR_RUN'),(self.g['failure'],'category','SUBPROCESS'),(self.r,'status','PASS_SCOPED'),(self.r,'category','untrusted')):
+            old=target[key];target[key]=value;self.assertNotIn('firstFrameDiagnostic',self.detail());target[key]=old
+        self.env['GITHUB_SHA']='f'*40;self.assertEqual(self.detail(),{})
+    def test_v2_06_cache_shapes_and_page_consistency(self):
+        for value in (None,[],{}, {'TOP':{'observation':'NOT_OBSERVED'}}, {'TOP':{'observation':'NOT_OBSERVED','state':{}},'CHILD':{'observation':'NOT_OBSERVED'}}):
+            old=self.e['cache'];self.e['cache']=value;self.rejected();self.e['cache']=old
+        for key in ('error','csp'):
+            state=self.e['cache']['TOP']['state'];old=state[key];state[key]='raw';self.rejected();state[key]=old
+        self.e['pageQuery']='DEADLINE';self.rejected();del self.e['page'];self.assertIn('firstFrameDiagnostic',self.detail())
+    def test_v2_07_schema1_still_rejects_v2_fields(self):
+        self.e['schema']=1;self.rejected()
+    def test_v2_08_malformed_optional_preserves_failure(self):
+        for value in (None,[],1,'raw',{},dict(self.e,native=[]),dict(self.e,cache={'TOP':{},'CHILD':{}})):
+            self.r['firstFrameDiagnostic']=value;self.rejected()
+
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -174,3 +174,31 @@ def first_frame_detail_v2(gate,runtime,d):
     if validated is None:return None
     validated.update(schema=2,closeReason=e['closeReason'],initEval=e['initEval'],didFinishCount=e['didFinishCount'],finishPath=e['finishPath'],cache=bounded)
     return validated
+
+# Keep both old validators byte-for-byte. Only schema-2 optional is intercepted.
+_first_frame_detail_v2_base = first_frame_detail_v2
+TICK_EVALUATE = set('NOT_CALLED PENDING OK JS_EXCEPTION PROCESS_TERMINATED OTHER_WK OTHER_DOMAIN'.split())
+TICK_PHASES = {
+    'TOP': set('TICK_ACCEPTED CHILD_TICK_POSTED CHILD_FRAME_ACCEPTED LAYOUT_VALIDATED EFFECTS_VALIDATED NATIVE_FRAME_POSTED'.split()),
+    'CHILD': set('TICK_ACCEPTED STEP_ENTER STEP_RETURN LAYOUT_RETURN LAYOUT_VALIDATED EFFECTS_VALIDATED FRAME_POSTED'.split())}
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or 'tickDelivery' not in e:return _first_frame_detail_v2_base(gate,runtime,d)
+    old=dict(e);tick=old.pop('tickDelivery');projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=_first_frame_detail_v2_base(gate,projected,d)
+    if validated is None:return None
+    if type(tick) is not dict or set(tick)!={'schema','evaluate','TOP','CHILD'}:return None
+    if type(tick['schema']) is not int or tick['schema']!=1 or type(tick['evaluate']) is not str or tick['evaluate'] not in TICK_EVALUATE:return None
+    bounded={'schema':1,'evaluate':tick['evaluate']}
+    for scope in ('TOP','CHILD'):
+        r=tick[scope]
+        if type(r) is not dict:return None
+        if set(r)=={'observation'} and type(r['observation']) is str and r['observation']=='NOT_OBSERVED':
+            bounded[scope]={'observation':'NOT_OBSERVED'}
+        elif set(r)=={'observation','phase','fault'} and type(r['observation']) is str and r['observation']=='OBSERVED':
+            if type(r['phase']) is not str or r['phase'] not in TICK_PHASES[scope] or type(r['fault']) is not str or r['fault'] not in {'NONE','CAUGHT'}:return None
+            bounded[scope]=dict(r)
+        else:return None
+    validated['tickDelivery']=bounded
+    return validated

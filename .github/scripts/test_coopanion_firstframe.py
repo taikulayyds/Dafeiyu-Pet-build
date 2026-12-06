@@ -137,4 +137,55 @@ class BridgeRejectDiagnostic(unittest.TestCase):
         self.assertEqual(self.detail()['firstFrameDiagnostic']['schema'],1)
         self.e['closeReason']='FRAME_SHAPE';self.rejected()
 
+# Independent optional first-tick diagnostics: synthetic only, no filesystem input.
+class TickDeliveryDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    def setUp(self):
+        FirstFrameV2.setUp(self)
+        self.tick={'schema':1,'evaluate':'NOT_CALLED','TOP':{'observation':'NOT_OBSERVED'},'CHILD':{'observation':'NOT_OBSERVED'}}
+        self.e['tickDelivery']=self.tick
+    def test_tick_01_all_fixed_values_and_scope_records(self):
+        from coopanion_failure import TICK_EVALUATE,TICK_PHASES
+        for value in TICK_EVALUATE:
+            self.tick['evaluate']=value
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['tickDelivery'],self.tick)
+        for scope,phases in TICK_PHASES.items():
+            for phase in phases:
+                for fault in ('NONE','CAUGHT'):
+                    self.tick[scope]={'observation':'OBSERVED','phase':phase,'fault':fault}
+                    self.assertEqual(self.detail()['firstFrameDiagnostic']['tickDelivery'],self.tick)
+    def test_tick_02_exact_types_keys_raw_and_scope_enums(self):
+        good=copy.deepcopy(self.tick)
+        for key,values in {'schema':[True,'1',0,2,None,[]],'evaluate':['raw',None,[],1,True],'TOP':[[],None,{}, {'observation':'OBSERVED','phase':'STEP_ENTER','fault':'NONE'}], 'CHILD':[{'observation':'OBSERVED','phase':'CHILD_TICK_POSTED','fault':'NONE'},{'observation':'NOT_OBSERVED','phase':'TICK_ACCEPTED'}]}.items():
+            for value in values:
+                self.tick[key]=value;self.rejected();self.tick.clear();self.tick.update(copy.deepcopy(good))
+        for target in (self.tick,self.tick['TOP'],self.tick['CHILD']):
+            target['raw']='NEVER_EXPOSE';self.rejected();del target['raw']
+        for scope in ('TOP','CHILD'):
+            for key in ('observation','phase','fault'):
+                for bad in ('raw/path',None,[],1,True):
+                    r={'observation':'OBSERVED','phase':'TICK_ACCEPTED','fault':'NONE'};r[key]=bad;self.tick[scope]=r;self.rejected()
+            self.tick[scope]={'observation':'NOT_OBSERVED'}
+        for bad in (None,[],1,'raw',{}):
+            self.e['tickDelivery']=bad;self.rejected()
+    def test_tick_03_optional_never_rescues_source_fixture_or_base(self):
+        for target,key in ((self.e,'sourceSHA256'),(self.binding,'sourceLockSHA256'),(self.d['files'][0],'sha256')):
+            value=target[key];target[key]='f'*64;self.rejected();target[key]=value
+        for key in self.e['fixtureSHA256']:
+            value=self.e['fixtureSHA256'][key];self.e['fixtureSHA256'][key]='f'*64;self.rejected();self.e['fixtureSHA256'][key]=value
+        for target,key,bad in ((self.e,'closeReason','raw'),(self.e,'initEval','raw'),(self.e['native'],'frames',True),(self.e,'cache',{})):
+            value=target[key];target[key]=bad;self.rejected();target[key]=value
+        self.d['files'].append(dict(self.d['files'][0]));self.rejected()
+    def test_tick_04_absence_old_schema1_schema2_and_old_reader(self):
+        import coopanion_failure as f
+        self.e.pop('tickDelivery')
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_base(self.g,self.r,self.d))
+        self.e['tickDelivery']=self.tick
+        self.assertIsNone(f._first_frame_detail_v2_base(self.g,self.r,self.d)) # old reader rejects, not transparent compatibility
+        FirstFrameBoundary.setUp(self)
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['schema'],1)
+        self.e['tickDelivery']=self.tick;self.rejected()
+
 if __name__=='__main__':unittest.main(verbosity=2)

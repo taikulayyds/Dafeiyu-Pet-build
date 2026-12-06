@@ -234,4 +234,66 @@ class MainReturnDiagnostic(unittest.TestCase):
         FirstFrameBoundary.setUp(self);self.assertEqual(self.detail()['firstFrameDiagnostic']['schema'],1)
         self.e['mainReturn']={'schema':1,'observation':'NOT_OBSERVED'};self.rejected()
 
+# Four synthetic-only transport methods. No filesystem, private imports, or candidate identity.
+class TickTransportDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    def setUp(self):
+        MainReturnDiagnostic.setUp(self)
+        self.main.update(site='TICK_TIMER',path='NONE')
+        self.top={'observation':'OBSERVED','other':2,'seen':2,'reject':1,'pass':2,'cut':'TIMER','atCut':'D3'}
+        self.child={'observation':'OBSERVED','step':'D2','pre':'D3','call':'D0','post':'RETURNED'}
+        self.transport={'schema':1,'TOP':self.top,'CHILD':self.child};self.e['tickTransport']=self.transport
+    def test_transport_01_all_finite_values_and_saturated_counts(self):
+        import coopanion_failure as f
+        for a in range(3):
+            for b in range(3):
+                self.top.update({'seen':min(2,a+b),'reject':a,'pass':b})
+                for other in range(3):
+                    self.top['other']=other;self.assertEqual(self.detail()['firstFrameDiagnostic']['tickTransport'],self.transport)
+        for bucket in f.TICK_TRANSPORT_BUCKETS:
+            self.top['atCut']=bucket
+            for k in ('step','pre','call'):self.child[k]=bucket
+            self.assertIn('firstFrameDiagnostic',self.detail())
+        for post in ('NOT_ENTERED','ENTERED','RETURNED','U'):
+            self.child.update(step='U',pre='U',call='U',post=post);self.assertIn('firstFrameDiagnostic',self.detail())
+        for cut,site in [('TIMER','TICK_TIMER'),('FAIL','WINDOW_ERROR'),('SUCCESS',None)]:
+            self.top['cut']=cut
+            self.e['mainReturn']={'schema':1,'observation':'OBSERVED','site':site,'path':'NONE'} if site else {'schema':1,'observation':'NOT_OBSERVED'}
+            self.assertIn('firstFrameDiagnostic',self.detail())
+        self.transport.update(TOP={'observation':'NOT_OBSERVED'},CHILD={'observation':'NOT_OBSERVED'});self.assertIn('firstFrameDiagnostic',self.detail())
+    def test_transport_02_exact_types_raw_extra_inconsistency_rejected(self):
+        for target in (self.transport,self.top,self.child):
+            target['raw']='NEVER/path/origin';self.rejected();del target['raw']
+        for target,key,values in [(self.transport,'schema',[True,0,'1',None]),(self.top,'seen',[True,-1,3,1.0,'2',None]),(self.top,'cut',['RAW',None,[],True]),(self.top,'atCut',['PRE','raw',None,2]),(self.child,'step',['raw',None,2,True]),(self.child,'post',['raw',None,True])]:
+            old=target[key]
+            for value in values:target[key]=value;self.rejected()
+            target[key]=old
+        for seen,reject,passed in [(0,1,0),(1,1,1),(2,0,1),(0,2,2)]:
+            self.top.update({'seen':seen,'reject':reject,'pass':passed});self.rejected()
+        self.top.update({'seen':2,'reject':1,'pass':2})
+        for post,step,pre,call in [('NOT_ENTERED','D0','D0','U'),('ENTERED','D0','D0','D0'),('U','D0','U','U')]:
+            self.child.update(post=post,step=step,pre=pre,call=call);self.rejected()
+        self.child.update(post='RETURNED',step='D0',pre='D0',call='D0')
+        self.top['cut']='SUCCESS';self.rejected();self.top['cut']='FAIL';self.rejected();self.top['cut']='TIMER'
+        self.e['mainReturn']['site']='WINDOW_ERROR';self.rejected()
+        for value in (None,[],{},'raw',{'schema':1,'TOP':{'observation':'NOT_OBSERVED'}}):self.e['tickTransport']=value;self.rejected()
+    def test_transport_03_complete_current_reader_and_source_still_required(self):
+        for target,key in ((self.e,'sourceSHA256'),(self.binding,'sourceLockSHA256'),(self.d['files'][0],'sha256')):
+            old=target[key];target[key]='f'*64;self.rejected();target[key]=old
+        for key in self.e['fixtureSHA256']:
+            old=self.e['fixtureSHA256'][key];self.e['fixtureSHA256'][key]='f'*64;self.rejected();self.e['fixtureSHA256'][key]=old
+        for target,key,bad in ((self.e,'tickDelivery',{}),(self.e,'mainReturn',{}),(self.e['native'],'frames',True),(self.e,'closeReason','raw')):
+            old=target[key];target[key]=bad;self.rejected();target[key]=old
+        self.d['files'].append(dict(self.d['files'][0]));self.rejected()
+    def test_transport_04_absence_old_reader_and_exact_projection(self):
+        import coopanion_failure as f
+        record=self.e.pop('tickTransport')
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_main_return(self.g,self.r,self.d))
+        self.e['tickTransport']=record
+        self.assertIsNone(f._first_frame_detail_v2_main_return(self.g,self.r,self.d))
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['mainReturn'],self.main)
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['tickDelivery'],self.tick)
+
 if __name__=='__main__':unittest.main(verbosity=2)

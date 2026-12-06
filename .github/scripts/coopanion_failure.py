@@ -225,3 +225,40 @@ def first_frame_detail_v2(gate,runtime,d):
     else:return None
     validated['mainReturn']=bounded
     return validated
+
+# Preserve the complete current reader: tickDelivery AND mainReturn remain mandatory gates.
+_first_frame_detail_v2_main_return = first_frame_detail_v2
+TICK_TRANSPORT_BUCKETS = {'U','D0','D1','D2','D3','D4'}
+def _tick_transport_record(record,scope):
+    if type(record) is not dict or type(record.get('observation')) is not str:return None
+    if record=={'observation':'NOT_OBSERVED'}:return dict(record)
+    if record['observation']!='OBSERVED':return None
+    if scope=='TOP':
+        if set(record)!={'observation','other','seen','reject','pass','cut','atCut'}:return None
+        if any(type(record[k]) is not int or record[k] not in (0,1,2) for k in ('other','seen','reject','pass')):return None
+        if not any(record['reject']==a and record['pass']==b and record['seen']==min(2,a+b) for a in range(3) for b in range(3)):return None
+        if type(record['cut']) is not str or record['cut'] not in {'TIMER','FAIL','SUCCESS'} or type(record['atCut']) is not str or record['atCut'] not in TICK_TRANSPORT_BUCKETS:return None
+    else:
+        if set(record)!={'observation','step','pre','call','post'}:return None
+        if any(type(record[k]) is not str or record[k] not in TICK_TRANSPORT_BUCKETS for k in ('step','pre','call')):return None
+        if type(record['post']) is not str or record['post'] not in {'NOT_ENTERED','ENTERED','RETURNED','U'}:return None
+        if record['post']=='NOT_ENTERED' and (record['pre']!='U' or record['call']!='U'):return None
+        if record['post']=='ENTERED' and record['call']!='U':return None
+        if record['post']=='U' and any(record[k]!='U' for k in ('step','pre','call')):return None
+    return dict(record)
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or 'tickTransport' not in e:return _first_frame_detail_v2_main_return(gate,runtime,d)
+    old=dict(e);record=old.pop('tickTransport');projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=_first_frame_detail_v2_main_return(gate,projected,d)
+    if validated is None or type(record) is not dict or set(record)!={'schema','TOP','CHILD'} or type(record.get('schema')) is not int or record['schema']!=1:return None
+    top=_tick_transport_record(record['TOP'],'TOP');child=_tick_transport_record(record['CHILD'],'CHILD')
+    if top is None or child is None:return None
+    if top.get('observation')=='OBSERVED':
+        main=validated.get('mainReturn',{})
+        if top['cut']=='TIMER' and (main.get('observation')!='OBSERVED' or main.get('site')!='TICK_TIMER'):return None
+        if top['cut']=='FAIL' and main.get('observation')=='OBSERVED' and main.get('site')=='TICK_TIMER':return None
+        if top['cut']=='SUCCESS' and main.get('observation')=='OBSERVED':return None
+    validated['tickTransport']={'schema':1,'TOP':top,'CHILD':child}
+    return validated

@@ -202,3 +202,26 @@ def first_frame_detail_v2(gate,runtime,d):
         else:return None
     validated['tickDelivery']=bounded
     return validated
+
+# Preserve and call the complete current reader, including tickDelivery.
+_first_frame_detail_v2_tick_delivery = first_frame_detail_v2
+MAIN_RETURN_PATHS = set('CHILD_RATE CHILD_BOOTSTRAP CHILD_ENVELOPE CHILD_DISPOSE CHILD_DISPATCH CHILD_READY CHILD_FRAME_STATE CHILD_LAYOUT CHILD_EFFECTS CHILD_NATIVE_POST CHILD_ACK CHILD_ERROR CHILD_UNKNOWN'.split())
+MAIN_RETURN_OTHER_SITES = set('RECEIVE_CATCH TICK_TIMER INIT_TIMER COMMAND_TIMER WINDOW_ERROR WINDOW_REJECTION OTHER_FAIL'.split())
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or 'mainReturn' not in e:return _first_frame_detail_v2_tick_delivery(gate,runtime,d)
+    old=dict(e);record=old.pop('mainReturn');projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=_first_frame_detail_v2_tick_delivery(gate,projected,d)
+    if validated is None:return None
+    if type(record) is not dict or type(record.get('schema')) is not int or record['schema']!=1:return None
+    if set(record)=={'schema','observation'} and type(record['observation']) is str and record['observation']=='NOT_OBSERVED':
+        bounded={'schema':1,'observation':'NOT_OBSERVED'}
+    elif set(record)=={'schema','observation','site','path'} and type(record['observation']) is str and record['observation']=='OBSERVED':
+        site=record['site'];path=record['path']
+        if type(site) is not str or type(path) is not str:return None
+        if not (path in MAIN_RETURN_PATHS if site=='CHILD_CATCH' else site in MAIN_RETURN_OTHER_SITES and path=='NONE'):return None
+        bounded=dict(record)
+    else:return None
+    validated['mainReturn']=bounded
+    return validated

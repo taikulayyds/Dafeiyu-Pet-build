@@ -188,4 +188,50 @@ class TickDeliveryDiagnostic(unittest.TestCase):
         self.assertEqual(self.detail()['firstFrameDiagnostic']['schema'],1)
         self.e['tickDelivery']=self.tick;self.rejected()
 
+
+# Four public synthetic-only tests; no local/private fixture or filesystem input.
+class MainReturnDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    def setUp(self):
+        TickDeliveryDiagnostic.setUp(self)
+        self.main={'schema':1,'observation':'OBSERVED','site':'CHILD_CATCH','path':'CHILD_ENVELOPE'}
+        self.e['mainReturn']=self.main
+    def test_main_01_exact_all_site_path_pairs(self):
+        from coopanion_failure import MAIN_RETURN_PATHS,MAIN_RETURN_OTHER_SITES
+        for path in MAIN_RETURN_PATHS:
+            self.main.update(site='CHILD_CATCH',path=path)
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['mainReturn'],self.main)
+        for site in MAIN_RETURN_OTHER_SITES:
+            self.main.update(site=site,path='NONE')
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['mainReturn'],self.main)
+        self.e['mainReturn']={'schema':1,'observation':'NOT_OBSERVED'}
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['mainReturn'],self.e['mainReturn'])
+    def test_main_02_types_extra_raw_and_pairs_fail_closed(self):
+        good=copy.deepcopy(self.main)
+        for key,values in {'schema':[True,'1',0,2,None,[]],'observation':['raw',None,[],1,True], 'site':['RAW',None,[],{},1,True], 'path':['raw/path',None,[],{},1,True,'NONE']}.items():
+            for value in values:
+                self.e['mainReturn']=dict(good,**{key:value});self.rejected()
+        for site,path in [('TICK_TIMER','CHILD_ENVELOPE'),('CHILD_CATCH','NONE'),('OTHER_FAIL','CHILD_RATE')]:
+            self.e['mainReturn']=dict(good,site=site,path=path);self.rejected()
+        for value in (None,[],1,'raw',{},dict(good,raw='NEVER_EXPOSE'),{'schema':1,'observation':'NOT_OBSERVED','site':'TICK_TIMER'}):
+            self.e['mainReturn']=value;self.rejected()
+    def test_main_03_complete_tick_source_fixture_and_base_required(self):
+        for target,key in ((self.e,'sourceSHA256'),(self.binding,'sourceLockSHA256'),(self.d['files'][0],'sha256')):
+            old=target[key];target[key]='f'*64;self.rejected();target[key]=old
+        for key in self.e['fixtureSHA256']:
+            old=self.e['fixtureSHA256'][key];self.e['fixtureSHA256'][key]='f'*64;self.rejected();self.e['fixtureSHA256'][key]=old
+        for target,key,bad in ((self.e,'tickDelivery',{}),(self.tick,'evaluate','raw'),(self.tick,'TOP',{'observation':'OBSERVED','phase':'STEP_ENTER','fault':'NONE'}),(self.e,'cache',{}),(self.e['native'],'frames',True),(self.e,'closeReason','raw')):
+            old=target[key];target[key]=bad;self.rejected();target[key]=old
+        self.d['files'].append(dict(self.d['files'][0]));self.rejected()
+    def test_main_04_absence_and_old_reader_compatibility(self):
+        import coopanion_failure as f
+        old=copy.deepcopy(self.e);self.e.pop('mainReturn')
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_tick_delivery(self.g,self.r,self.d))
+        self.e.update(old);self.assertIsNone(f._first_frame_detail_v2_tick_delivery(self.g,self.r,self.d))
+        self.e.pop('mainReturn');self.e.pop('tickDelivery');self.assertIn('firstFrameDiagnostic',self.detail())
+        FirstFrameBoundary.setUp(self);self.assertEqual(self.detail()['firstFrameDiagnostic']['schema'],1)
+        self.e['mainReturn']={'schema':1,'observation':'NOT_OBSERVED'};self.rejected()
+
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -110,7 +110,7 @@ def fetch(d):
     require(ci.get('total_count')==1 and len(ci.get('workflows',[]))==1)
     wf=ci['workflows'][0]
     require(wf.get('id')==418806017 and wf.get('path')=='.github/workflows/build.yml' and wf.get('state')=='disabled_manually')
-    runs=json.loads(download('https://api.github.com/repos/'+REPO+'/actions/runs?branch=test%2Fcoopanion-wk-20261206-1611&per_page=1',headers,65536))
+    runs=json.loads(download('https://api.github.com/repos/'+REPO+'/actions/runs?branch=test%2Fcoopanion-wk-coregraphics-20261206&per_page=1',headers,65536))
     require(runs.get('total_count')==0)
     from urllib.parse import quote
     for r in d['files']:

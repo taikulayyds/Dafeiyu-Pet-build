@@ -32,7 +32,7 @@ def lock_read():
             require(H40.fullmatch(r['oid']) and H64.fullmatch(r['sha256']) and 0<=r['size']<=8388608)
     require(sum(x['size'] for x in d['files'])<16000000)
     require(sum(x['size'] for x in d['upstream'])<268435456)
-    require(d['files_sha256']=='0eeb3827834e44d849219052742fca7b155f8b011d258c8835e07352ad1cd7ba')
+    require(d['files_sha256']=='6ed4a0637ab46ecc7e9a692a43a0ae2a77a364bba10594652f4282f9264c41eb')
     require(d['catalog_sha256']=='5a46ef394927ff3434fa17c002c5fe913631b2858c022265835834715d391bd9')
     return d
 
@@ -110,7 +110,7 @@ def fetch(d):
     require(ci.get('total_count')==1 and len(ci.get('workflows',[]))==1)
     wf=ci['workflows'][0]
     require(wf.get('id')==418806017 and wf.get('path')=='.github/workflows/build.yml' and wf.get('state')=='disabled_manually')
-    runs=json.loads(download('https://api.github.com/repos/'+REPO+'/actions/runs?branch=test%2Fcoopanion-wk-handshake-20261207&per_page=1',headers,65536))
+    runs=json.loads(download('https://api.github.com/repos/'+REPO+'/actions/runs?branch=test%2Fcoopanion-wk-scheme-20261207&per_page=1',headers,65536))
     require(runs.get('total_count')==0)
     from urllib.parse import quote
     for r in d['files']:

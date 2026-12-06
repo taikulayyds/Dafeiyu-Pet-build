@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Public Coopanion orchestration. No private text is ever a public diagnostic."""
-import base64, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, urllib.error
+import base64, contextlib, hashlib, json, os, pathlib, re, shutil, subprocess, sys, tarfile, tempfile, urllib.request, urllib.error
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 LOCKPATH = ROOT / '.github/scripts/coopanion-lock.json'
 REPO = 'taikulayyds/Dafeiyu-Pet'
@@ -147,44 +147,152 @@ def private_env():
     keys=('PATH','HOME','TMPDIR','DEVELOPER_DIR','SDKROOT','LANG','LC_ALL')
     return {k:os.environ[k] for k in keys if k in os.environ}
 
+# Builder memory only: never loaded from a gate receipt or a writable state file.
+_EXECUTION = None
+EXEC_STAGES = frozenset(('RECONSTRUCT','PRIVATE_ENV','SUPPORT','SIM_LIST','SIM_CREATE','SIM_BOOT','SIM_BOOTSTATUS','PRIVATE_INVOKE','SIM_SHUTDOWN','SIM_DELETE','VALIDATE','EXPORT'))
+EXEC_COMMANDS = frozenset(('SIM_LIST','SIM_CREATE','SIM_BOOT','SIM_BOOTSTATUS','PRIVATE_INVOKE','SIM_SHUTDOWN','SIM_DELETE'))
+EXEC_RESULTS = frozenset(('STARTED','OK','ERROR','INVALID_OUTPUT','TIMEOUT','SPAWN','EXIT_NONZERO'))
+
+def execution_identity(d):
+    # execute has no fetch-only SOURCE_* env; bind source to the sealed lock.
+    require(os.environ.get('GITHUB_REPOSITORY')==REPO+'-build')
+    require(os.environ.get('GITHUB_REF')==BRANCH and os.environ.get('GITHUB_EVENT_NAME')=='workflow_dispatch')
+    require(re.fullmatch(r'[0-9]+',os.environ.get('GITHUB_RUN_ID','')) and os.environ.get('GITHUB_RUN_ATTEMPT')=='1')
+    require(all(k not in os.environ or os.environ[k]==v for k,v in {'SOURCE_REPO':REPO,'SOURCE_PATH':'CoopanionSource','SOURCE_SHA':d['source_sha']}.items()))
+    require(H40.fullmatch(os.environ.get('GITHUB_SHA','')) and H64.fullmatch(d['nonce']))
+    b=LOCKPATH.read_bytes(); current=json.loads(b)
+    require({k:v for k,v in d.items() if k!='coverage'}==current)
+    return (d['source_sha'],os.environ['GITHUB_SHA'],os.environ['GITHUB_RUN_ID'],
+            os.environ['GITHUB_RUN_ATTEMPT'],d['nonce'],sha(b),sha(pathlib.Path(__file__).read_bytes()))
+
+def execution_begin(d):
+    global _EXECUTION
+    _EXECUTION=None
+    try:
+        _EXECUTION={'identity':execution_identity(d),'events':[],'attempted':False}
+    except Exception:
+        pass  # Optional diagnostics must not introduce a new execution gate.
+
+def execution_enter(stage, command='NONE'):
+    if _EXECUTION is None: return None
+    if stage not in EXEC_STAGES or command not in EXEC_COMMANDS|{'NONE'}: return None
+    if len(_EXECUTION['events'])>=16: return None
+    event={'stage':stage,'command':command,'result':'STARTED'}
+    _EXECUTION['events'].append(event)
+    return event
+
+def execution_result(event, result, code=None):
+    if event is None: return
+    event['result']=result
+    if type(code) is int and -2147483648<=code<=2147483647: event['exit']=code
+
+@contextlib.contextmanager
+def execution_stage(stage):
+    event=execution_enter(stage)
+    try: yield
+    except BaseException:
+        execution_result(event,'ERROR'); raise
+    else: execution_result(event,'OK')
+
+def execution_run(stage, *args, **kwargs):
+    event=execution_enter(stage,stage)
+    if stage=='PRIVATE_INVOKE' and _EXECUTION is not None: _EXECUTION['attempted']=True
+    try:
+        result=subprocess.run(*args,**kwargs)
+    except subprocess.TimeoutExpired:
+        execution_result(event,'TIMEOUT'); raise
+    except OSError:
+        execution_result(event,'SPAWN'); raise
+    except BaseException:
+        execution_result(event,'ERROR'); raise
+    code=result.returncode
+    execution_result(event,('OK' if code==0 else 'EXIT_NONZERO') if type(code) is int else 'ERROR',code)
+    return result
+
+def execution_invalid(stage):
+    # Do not overwrite a command's TIMEOUT/SPAWN/nonzero with a parser failure.
+    if _EXECUTION is not None and _EXECUTION['events']:
+        event=_EXECUTION['events'][-1]
+        if event['stage']==stage and event['result']=='OK': execution_result(event,'INVALID_OUTPUT')
+
+def execution_summary(d):
+    try:
+        s=_EXECUTION
+        require(s is not None and s['identity']==execution_identity(d))
+        require(type(s['attempted']) is bool and 0<=len(s['events'])<=16)
+        events=[]
+        for e in s['events']:
+            require(set(e) in ({'stage','command','result'},{'stage','command','result','exit'}))
+            require(e['stage'] in EXEC_STAGES and e['result'] in EXEC_RESULTS)
+            require(e['command']==(e['stage'] if e['stage'] in EXEC_COMMANDS else 'NONE'))
+            if 'exit' in e: require(type(e['exit']) is int and -2147483648<=e['exit']<=2147483647)
+            events.append(dict(e))
+        result={'schema':1,'channel_sha256':s['identity'][-1],
+                'before_private_invoke':not s['attempted'],'private_invoke_attempted':s['attempted'],'events':events}
+        require(len(encoded(result))<4096)
+        return result
+    except Exception:
+        return None
+
+def execution_optional(r,d):
+    diagnostic=execution_summary(d)
+    if diagnostic is not None: r['executionBoundary']=diagnostic
+
 def execute(d):
+    execution_begin(d)
     require('GH_TOKEN' not in os.environ and 'SOURCE_REPO_TOKEN' not in os.environ)
-    root=reconstruct(d); p=work(); out=p/'out'
-    env=private_env(); private_home=p/'home'; private_home.mkdir(mode=0o700); env['HOME']=str(private_home); env['TMPDIR']=str(p)
-    cmd=[sys.executable,str(root/'build-tools/apple_gate.py'),'--source-root',str(root),'--roothide',str(p/'roothide'),'--output',str(out),'--simulator','booted','--source-sha',d['source_sha'],'--builder-sha',os.environ['GITHUB_SHA'],'--run-id',os.environ['GITHUB_RUN_ID'],'--nonce',d['nonce']]
+    with execution_stage('RECONSTRUCT'):
+        root=reconstruct(d); p=work(); out=p/'out'
+    with execution_stage('PRIVATE_ENV'):
+        env=private_env(); private_home=p/'home'; private_home.mkdir(mode=0o700); env['HOME']=str(private_home); env['TMPDIR']=str(p)
+        cmd=[sys.executable,str(root/'build-tools/apple_gate.py'),'--source-root',str(root),'--roothide',str(p/'roothide'),'--output',str(out),'--simulator','booted','--source-sha',d['source_sha'],'--builder-sha',os.environ['GITHUB_SHA'],'--run-id',os.environ['GITHUB_RUN_ID'],'--nonce',d['nonce']]
     # Dependency data is pre-fetched and content-locked BEFORE secret injection.
-    for r in d['support']:
-        b=(p/'roothide'/canonical(r['path'])).read_bytes(); verify(b,r)
+    with execution_stage('SUPPORT'):
+        for r in d['support']:
+            b=(p/'roothide'/canonical(r['path'])).read_bytes(); verify(b,r)
     with (p/'private.log').open('wb') as log:
         simulator=sim_start(p,env,log)
         try:
             cmd[cmd.index('--simulator')+1]=simulator
-            result=subprocess.run(cmd,cwd=root,env=env,stdout=log,stderr=log,timeout=1800)
+            result=execution_run('PRIVATE_INVOKE',cmd,cwd=root,env=env,stdout=log,stderr=log,timeout=1800)
         finally:
-            subprocess.run(['xcrun','simctl','shutdown',simulator],env=env,stdout=log,stderr=log,timeout=60)
-            subprocess.run(['xcrun','simctl','delete',simulator],env=env,stdout=log,stderr=log,timeout=60)
+            execution_run('SIM_SHUTDOWN',['xcrun','simctl','shutdown',simulator],env=env,stdout=log,stderr=log,timeout=60)
+            execution_run('SIM_DELETE',['xcrun','simctl','delete',simulator],env=env,stdout=log,stderr=log,timeout=60)
     require(result.returncode==0)
-    receipt=bounded_json(out/'receipt.json',262144)
-    runtime=bounded_json(out/'runtime/receipt.json',262144)
-    from coopanion_evidence import validate
-    d['coverage']=validate(d,receipt,runtime,os.environ)
-    export(d,out)
+    with execution_stage('VALIDATE'):
+        receipt=bounded_json(out/'receipt.json',262144)
+        runtime=bounded_json(out/'runtime/receipt.json',262144)
+        from coopanion_evidence import validate
+        d['coverage']=validate(d,receipt,runtime,os.environ)
+    with execution_stage('EXPORT'):
+        export(d,out)
 
 def bounded_json(p,limit):
     require(p.is_file() and not p.is_symlink() and p.stat().st_size<=limit)
     return json.loads(p.read_bytes())
 
 def sim_start(p,env,log):
-    def run(args):
-        r=subprocess.run(['xcrun','simctl']+args,env=env,stdout=subprocess.PIPE,stderr=log,timeout=180)
-        require(r.returncode==0 and len(r.stdout)<1048576);return r.stdout
-    runtimes=json.loads(run(['list','runtimes','--json']))['runtimes']
-    available=sorted([r['identifier'] for r in runtimes if r.get('isAvailable') and r['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')])
-    require(bool(available))
-    udid=run(['create','Coopanion-'+os.environ['GITHUB_RUN_ID'],'com.apple.CoreSimulator.SimDeviceType.iPhone-16',available[-1]]).decode().strip()
-    require(re.fullmatch('[A-Fa-f0-9-]{36}',udid))
+    def run(stage,args):
+        # File-backed capture, no PIPE and no unbounded output allocation.
+        with tempfile.TemporaryFile(dir=p) as output:
+            r=execution_run(stage,['xcrun','simctl']+args,env=env,stdout=output,stderr=log,timeout=180)
+            require(r.returncode==0)
+            output.seek(0); b=output.read(1048576)
+            if len(b)>=1048576: execution_invalid(stage)
+            require(len(b)<1048576); return b
+    try:
+        runtimes=json.loads(run('SIM_LIST',['list','runtimes','--json']))['runtimes']
+        available=sorted([r['identifier'] for r in runtimes if r.get('isAvailable') and r['identifier'].startswith('com.apple.CoreSimulator.SimRuntime.iOS-')])
+        require(bool(available))
+    except BaseException:
+        execution_invalid('SIM_LIST'); raise
+    try:
+        udid=run('SIM_CREATE',['create','Coopanion-'+os.environ['GITHUB_RUN_ID'],'com.apple.CoreSimulator.SimDeviceType.iPhone-16',available[-1]]).decode().strip()
+        require(re.fullmatch('[A-Fa-f0-9-]{36}',udid))
+    except BaseException:
+        execution_invalid('SIM_CREATE'); raise
     (p/'simulator-id').write_text(udid)
-    run(['boot',udid]);run(['bootstatus',udid,'-b']);return udid
+    run('SIM_BOOT',['boot',udid]);run('SIM_BOOTSTATUS',['bootstatus',udid,'-b']);return udid
 
 def export(d,out):
     artifacts=work()/'artifacts'; artifacts.mkdir(mode=0o700)
@@ -196,6 +304,7 @@ def export(d,out):
         target=artifacts/f.name; target.write_bytes(b); records.append({'name':f.name,'sha256':sha(b),'size':len(b)})
     r={'schema':1,'project':'Coopanion','status':'PASS','boundary':'Simulator-not-SpringBoard','source_sha':d['source_sha'],'source_manifest_sha256':sha(encoded(d['files'])),'lock_sha256':sha(LOCKPATH.read_bytes()),'public_sha':os.environ['GITHUB_SHA'],'run_id':os.environ['GITHUB_RUN_ID'],'run_attempt':1,'nonce':d['nonce'],'files_sha256':d['files_sha256'],'catalog_sha256':d['catalog_sha256'],'artifacts':records}
     r['runtimeEvidence']=d['coverage']
+    execution_optional(r,d)
     b=encoded(r)+b'\n'; require(len(b)<8192); (artifacts/'receipt.json').write_bytes(b)
 
 def support(d):
@@ -230,10 +339,13 @@ def failure(phase):
     except Exception:pass
     r={'schema':1,'status':'FAIL','phase':phase,'category':category,'detail':detail,'run_id':os.environ.get('GITHUB_RUN_ID',''),'run_attempt':int(os.environ.get('GITHUB_RUN_ATTEMPT','0')),'public_sha':os.environ.get('GITHUB_SHA',''),'source_sha':d.get('source_sha',''),'nonce':d.get('nonce',''),'lock_sha256':sha(LOCKPATH.read_bytes())}
     r['transport']=transport_summary()
+    if phase=='execute': execution_optional(r,d)
     (a/'receipt.json').write_bytes(encoded(r)+b'\n')
     return category
 
 def main():
+    global _EXECUTION
+    _EXECUTION=None
     os.umask(0o077); phase=sys.argv[1] if len(sys.argv)==2 and sys.argv[1] in ('prefetch','fetch','execute','clean') else 'invalid'
     try:
         require(phase in ('prefetch','fetch','execute','clean'))

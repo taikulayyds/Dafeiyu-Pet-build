@@ -147,7 +147,7 @@ def first_frame_detail_v2(gate,runtime,d):
     extra={'closeReason','initEval','didFinishCount','finishPath','cache'}
     if type(e) is not dict or set(e) not in (base|extra,base|extra|{'page'}):return None
     if type(e['schema']) is not int or e['schema']!=2:return None
-    if type(e['closeReason']) is not str or e['closeReason'] not in {'NONE','JAVASCRIPT_ERROR','UNEXPECTED_NAVIGATION','OUTBOUND_SHAPE','OTHER'}:return None
+    if type(e['closeReason']) is not str or e['closeReason'] not in {'NONE','JAVASCRIPT_ERROR','UNEXPECTED_NAVIGATION','OUTBOUND_SHAPE','OTHER','FRAME_SHAPE','MESSAGE_FIELDS','READY_SHAPE','READY_VOCAB','EMPTY_VOCAB','ACK_SHAPE','UNKNOWN_ACK','MESSAGE_SHAPE','MESSAGE_SEQUENCE','MESSAGE_RATE','BRIDGE_UNKNOWN_MESSAGE','BRIDGE_ERROR_MESSAGE'}:return None
     if type(e['initEval']) is not str or e['initEval'] not in {'NOT_CALLED','PENDING','OK','JS_EXCEPTION','PROCESS_TERMINATED','OTHER_WK','OTHER_DOMAIN'}:return None
     if type(e['didFinishCount']) is not int or not 0<=e['didFinishCount']<=3:return None
     if type(e['finishPath']) is not str or e['finishPath'] not in {'NONE','INDEX','FRAME','OTHER'}:return None

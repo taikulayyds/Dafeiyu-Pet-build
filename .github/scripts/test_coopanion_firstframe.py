@@ -101,4 +101,40 @@ class FirstFrameV2(unittest.TestCase):
         for value in (None,[],1,'raw',{},dict(self.e,native=[]),dict(self.e,cache={'TOP':{},'CHILD':{}})):
             self.r['firstFrameDiagnostic']=value;self.rejected()
 
+# Public synthetic schema tests only: no private files, baseline paths, or environment.
+class BridgeRejectDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    OLD=('NONE','JAVASCRIPT_ERROR','UNEXPECTED_NAVIGATION','OUTBOUND_SHAPE','OTHER')
+    NEW=('FRAME_SHAPE','MESSAGE_FIELDS','READY_SHAPE','READY_VOCAB','EMPTY_VOCAB','ACK_SHAPE','UNKNOWN_ACK','MESSAGE_SHAPE','MESSAGE_SEQUENCE','MESSAGE_RATE','BRIDGE_UNKNOWN_MESSAGE','BRIDGE_ERROR_MESSAGE')
+    def setUp(self):FirstFrameV2.setUp(self)
+    def test_01_all_new_fixed_values(self):
+        for value in self.NEW:
+            self.e['closeReason']=value
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['closeReason'],value)
+    def test_02_unknown_and_raw_values_fail_closed(self):
+        for value in ('BRIDGE_ERROR_MESSAGE raw/path','FRAME_LAYOUT_SIZE','error','SECRET/path',None,[],{},1,True):
+            self.e['closeReason']=value;self.rejected()
+    def test_03_extra_fields_never_projected(self):
+        self.e['closeReason']='BRIDGE_ERROR_MESSAGE'
+        for target in (self.e,self.e['native'],self.e['cache'],self.e['cache']['TOP'],self.e['fixtureSHA256']):
+            target['rawMessage']='NEVER_EXPOSE';self.rejected();del target['rawMessage']
+    def test_04_new_values_require_source_hash(self):
+        self.e['closeReason']='FRAME_SHAPE'
+        for target,key in ((self.e,'sourceSHA256'),(self.binding,'sourceLockSHA256'),(self.d['files'][0],'sha256')):
+            value=target[key];target[key]='f'*64;self.rejected();target[key]=value
+    def test_05_new_values_require_fixture_hash(self):
+        self.e['closeReason']='BRIDGE_ERROR_MESSAGE'
+        for key in self.e['fixtureSHA256']:
+            value=self.e['fixtureSHA256'][key];self.e['fixtureSHA256'][key]='f'*64;self.rejected();self.e['fixtureSHA256'][key]=value
+    def test_06_all_old_schema2_values_remain(self):
+        for value in self.OLD:
+            self.e['closeReason']=value
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['closeReason'],value)
+    def test_07_schema1_still_compatible_and_strict(self):
+        FirstFrameBoundary.setUp(self)
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['schema'],1)
+        self.e['closeReason']='FRAME_SHAPE';self.rejected()
+
 if __name__=='__main__':unittest.main(verbosity=2)

@@ -61,6 +61,47 @@ def fixture_sign_detail(gate,d):
     return {'schema':1,'observation':'AFTER_FAILED_SIGN','category':e['category'],
             'executableSHA256':e['executableSHA256'],'sourceSHA256':dict(sources),'checks':dict(checks)}
 
+# Fixed optional runtime projection. The enclosing failure and all old detail survive rejection.
+FIRST_FRAME_PHASES=set('SETUP WAIT_READY FIRST_TICK TICK COMMAND SNAPSHOT WAIT_DISPOSE VERIFY_DISPOSE WAIT_RELEASE BRIDGE_NEGATIVE SCHEME_NEGATIVE RESOURCE_NEGATIVE'.split())
+FIRST_FRAME_NATIVE_BOOLS=set('contextPresent kvcAvailable didFinishForwarded initialized ready closed inflight'.split())
+FIRST_FRAME_PAGE_BOOLS=set('dom loaded moduleEntry stage iframe moduleScript'.split())
+def first_frame_detail(gate,runtime,d):
+    f=gate.get('failure',{});b=gate.get('binding',{})
+    if type(f) is not dict or f.get('phase')!='RUNTIME_VALIDATE' or f.get('category')!='WK_GATE_FAILED':return None
+    if runtime.get('binding')!=b or runtime.get('status')!='FAIL' or runtime.get('category') not in RUNTIME:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or set(e) not in ({'schema','phase','sourceSHA256','fixtureSHA256','native','pageQuery'},{'schema','phase','sourceSHA256','fixtureSHA256','native','pageQuery','page'}):return None
+    if type(e['schema']) is not int or e['schema']!=1 or type(e['phase']) is not str or e['phase'] not in FIRST_FRAME_PHASES:return None
+    def digest(x):return type(x) is str and len(x)==64 and all(c in '0123456789abcdef' for c in x)
+    files=d.get('files')
+    if type(files) is not list or not 0<len(files)<100:return None
+    manifest={}
+    for r in files:
+        if type(r) is not dict or type(r.get('path')) is not str or r['path'] in manifest:return None
+        manifest[r['path']]=r.get('sha256')
+    source=e['sourceSHA256']
+    if not digest(source) or source!=manifest.get('SOURCE-LOCK.json') or source!=b.get('sourceLockSHA256'):return None
+    fixture=e['fixtureSHA256'];expected={'fixture/Fixture.m','fixture/PetDFYCoopanionPaths.h','fixture/probe.js'}
+    if type(fixture) is not dict or set(fixture)!=expected or fixture!=b.get('fixtureSHA256'):return None
+    for k,v in fixture.items():
+        if not digest(v) or v!=manifest.get(k):return None
+    native=e['native']
+    if type(native) is not dict or set(native)!=FIRST_FRAME_NATIVE_BOOLS|{'sent','received','frames'}:return None
+    if not all(type(native[k]) is bool for k in FIRST_FRAME_NATIVE_BOOLS):return None
+    if not all(type(native[k]) is int and 0<=native[k]<=65535 for k in ('sent','received','frames')):return None
+    query=e['pageQuery']
+    if type(query) is not str or query not in {'NOT_ATTEMPTED','DEADLINE','ERROR','INVALID','OK'}:return None
+    out={'schema':1,'phase':e['phase'],'sourceSHA256':source,'fixtureSHA256':dict(fixture),'native':dict(native),'pageQuery':query}
+    if query=='OK':
+        page=e.get('page')
+        if type(page) is not dict or set(page)!=FIRST_FRAME_PAGE_BOOLS|{'error','csp'}:return None
+        if not all(type(page[k]) is bool for k in FIRST_FRAME_PAGE_BOOLS):return None
+        if type(page['error']) is not str or page['error'] not in {'NONE','SCRIPT','RESOURCE','REJECTION'}:return None
+        if type(page['csp']) is not str or page['csp'] not in {'NONE','SCRIPT','FRAME','CONNECT','OTHER'}:return None
+        out['page']=dict(page)
+    elif 'page' in e:return None
+    return out
+
 def safe_detail(gate,runtime,d,env):
     b=gate.get('binding',{})
     expected={'sourceCommit':d.get('source_sha'),'builderCommit':env.get('GITHUB_SHA'),'runId':env.get('GITHUB_RUN_ID'),'nonce':d.get('nonce'),'filesSHA256':d.get('files_sha256'),'catalogSHA256':d.get('catalog_sha256')}
@@ -79,6 +120,10 @@ def safe_detail(gate,runtime,d,env):
     try:
         sign=fixture_sign_detail(gate,d)
         if sign is not None:out['fixtureSignEvidence']=sign
+    except Exception:pass
+    try:
+        first=first_frame_detail(gate,runtime,d)
+        if first is not None:out['firstFrameDiagnostic']=first
     except Exception:pass
     link=gate.get('compilerLinkCategory')
     if f.get('phase')=='SIMULATOR_BUILD' and f.get('category')=='SUBPROCESS' and s.get('commandID')=='fixture-build' and s.get('category')=='EXIT_NONZERO' and isinstance(link,str) and link in {'LINK_UNDEFINED','LINK_PLATFORM','LINK_OTHER'}:

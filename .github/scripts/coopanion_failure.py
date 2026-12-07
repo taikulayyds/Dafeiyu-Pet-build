@@ -124,7 +124,12 @@ def safe_detail(gate,runtime,d,env):
     except Exception:pass
     try:
         first=first_frame_detail(gate,runtime,d)
-        if first is not None:out['firstFrameDiagnostic']=first
+        if first is not None:
+            out['firstFrameDiagnostic']=first
+            try:
+                negative=bridge_negative_post_detail(runtime,first)
+                if negative is not None:out['bridgeNegativePost']=negative
+            except Exception:pass
     except Exception:pass
     link=gate.get('compilerLinkCategory')
     if f.get('phase')=='SIMULATOR_BUILD' and f.get('category')=='SUBPROCESS' and s.get('commandID')=='fixture-build' and s.get('category')=='EXIT_NONZERO' and isinstance(link,str) and link in {'LINK_UNDEFINED','LINK_PLATFORM','LINK_OTHER'}:
@@ -284,3 +289,17 @@ def first_frame_detail_v2(gate,runtime,d):
     else:return None
     validated['whaleDrawEntry']={'schema':1,'CHILD':bounded}
     return validated
+
+# Called only with the complete existing first-frame reader's validated projection.
+def bridge_negative_post_detail(runtime,validated_first):
+    if type(runtime) is not dict or runtime.get('status')!='FAIL' or runtime.get('category')!='negative-post':return None
+    if type(validated_first) is not dict or type(validated_first.get('schema')) is not int or validated_first['schema']!=2 or validated_first.get('phase')!='BRIDGE_NEGATIVE':return None
+    record=runtime.get('bridgeNegativePost')
+    if type(record) is not dict or set(record)!={'schema','negativeCase','domainBucket','codeBucket'}:return None
+    if type(record['schema']) is not int or record['schema']!=1 or type(record['negativeCase']) is not int or not 0<=record['negativeCase']<=3:return None
+    domain=record['domainBucket'];code=record['codeBucket']
+    if type(domain) is not str or type(code) is not str:return None
+    if domain=='WK':
+        if code not in {'UNKNOWN','PROCESS_TERMINATED','WEBVIEW_INVALIDATED','JS_EXCEPTION','RESULT_UNSUPPORTED','INVALID_FRAME_TARGET','JS_APP_BOUND_DOMAIN','OTHER_WK'}:return None
+    elif domain!='OTHER' or code!='NOT_WK':return None
+    return {'schema':1,'negativeCase':record['negativeCase'],'domainBucket':domain,'codeBucket':code}

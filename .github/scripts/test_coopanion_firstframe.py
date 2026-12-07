@@ -354,4 +354,79 @@ class WhaleDrawEntryDiagnostic(unittest.TestCase):
         self.assertEqual(prior['firstFrameDiagnostic']['schema'],1)
         self.e['whaleDrawEntry']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}};self.rejected()
 
+# Independent public-only optional projection tests; no filesystem or private input.
+class BridgeNegativePostDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    def setUp(self):
+        FirstFrameV2.setUp(self)
+        self.r['category']='negative-post';self.e['phase']='BRIDGE_NEGATIVE'
+        self.record={'schema':1,'negativeCase':0,'domainBucket':'WK','codeBucket':'JS_EXCEPTION'}
+        self.r['bridgeNegativePost']=self.record
+    def without_record(self):
+        r=copy.deepcopy(self.r);r.pop('bridgeNegativePost',None)
+        return safe_detail(self.g,r,self.d,self.env)
+    def test_negative_01_all_cases_and_domain_code_pairs(self):
+        for case in range(4):
+            for domain,codes in (('WK',('UNKNOWN','PROCESS_TERMINATED','WEBVIEW_INVALIDATED','JS_EXCEPTION','RESULT_UNSUPPORTED','INVALID_FRAME_TARGET','JS_APP_BOUND_DOMAIN','OTHER_WK')),('OTHER',('NOT_WK',))):
+                for code in codes:
+                    self.record.update(negativeCase=case,domainBucket=domain,codeBucket=code)
+                    expected=self.without_record();actual=self.detail()
+                    self.assertEqual(actual['bridgeNegativePost'],self.record)
+                    self.assertIsNot(actual['bridgeNegativePost'],self.record)
+                    self.assertNotIn('bridgeNegativePost',actual['firstFrameDiagnostic'])
+                    self.assertEqual({k:v for k,v in actual.items() if k!='bridgeNegativePost'},expected)
+    def test_negative_02_malformed_drops_only_new_optional(self):
+        good=copy.deepcopy(self.record)
+        for key,values in {'schema':(True,False,1.0,'1',0,2,None,[]),'negativeCase':(True,False,0.0,'0',-1,4,None,[]),'domainBucket':(True,1,1.0,None,[],{},'raw/path','wk',''),'codeBucket':(True,1,1.0,None,[],{},'raw/path','NOT_WK','')}.items():
+            for value in values:
+                self.record.clear();self.record.update(good);self.record[key]=value
+                self.assertEqual(self.detail(),self.without_record())
+                self.assertIn('firstFrameDiagnostic',self.detail())
+                self.assertEqual(self.detail()['runtimeCategory'],'negative-post')
+        for value in (None,[],True,1,1.0,'raw',{},dict(good,raw='NEVER_EXPOSE'),dict(good,domain='WKErrorDomain'),dict(good,code=4),dict(good,description='SECRET'),dict(good,userInfo={}),dict(good,domainBucket='OTHER'),dict(good,domainBucket='OTHER',codeBucket='OTHER_WK')):
+            self.r['bridgeNegativePost']=value
+            self.assertEqual(self.detail(),self.without_record())
+            self.assertIn('firstFrameDiagnostic',self.detail())
+        for key in good:
+            value=dict(good);del value[key];self.r['bridgeNegativePost']=value
+            self.assertEqual(self.detail(),self.without_record())
+        class ExplodingDict(dict):
+            def __iter__(self):raise AssertionError('malicious optional must not mask first')
+        self.r['bridgeNegativePost']=ExplodingDict(good)
+        self.assertEqual(self.detail(),self.without_record())
+        self.assertIn('firstFrameDiagnostic',self.detail())
+    def test_negative_03_absence_preserves_old_output_bytes(self):
+        import json
+        from coopanion_failure import first_frame_detail
+        for setup in (FirstFrameBoundary.setUp,FirstFrameV2.setUp,TickDeliveryDiagnostic.setUp,MainReturnDiagnostic.setUp,TickTransportDiagnostic.setUp,WhaleDrawEntryDiagnostic.setUp):
+            setup(self)
+            self.r['category']='negative-post';self.r.pop('bridgeNegativePost',None)
+            first=first_frame_detail(self.g,self.r,self.d)
+            self.assertIsNotNone(first)
+            expected={'apple_phase':'RUNTIME_VALIDATE','apple_category':'WK_GATE_FAILED','firstFrameDiagnostic':first,'runtimeCategory':'negative-post','figureId':self.r['figures'][-1]['figureId'],'framesObserved':len(self.r['figures'][-1]['frameSequences'])}
+            self.assertEqual(json.dumps(self.detail(),separators=(',',':')).encode(),json.dumps(expected,separators=(',',':')).encode())
+    def test_negative_04_complete_old_scope_identity_and_manifest_required(self):
+        for phase in FIRST_FRAME_PHASES-{'BRIDGE_NEGATIVE'}:
+            self.e['phase']=phase;self.assertNotIn('bridgeNegativePost',self.detail())
+            self.assertIn('firstFrameDiagnostic',self.detail())
+        self.e['phase']='BRIDGE_NEGATIVE'
+        targets=[(self.g['failure'],'phase','SIMULATOR_RUN'),(self.g['failure'],'category','SUBPROCESS'),(self.r,'status','PASS_SCOPED'),(self.r,'category','stage-timeout'),(self.e,'schema',True),(self.e,'schema',3),(self.e,'sourceSHA256','f'*64),(self.binding,'sourceLockSHA256','f'*64),(self.e['native'],'frames',True)]
+        targets += [(self.e['fixtureSHA256'],k,'f'*64) for k in self.e['fixtureSHA256']]
+        targets += [(self.d['files'][i],'sha256','f'*64) for i in range(len(self.d['files']))]
+        targets += [(self.binding,k,'drift') for k in ('sourceCommit','builderCommit','runId','nonce','filesSHA256','catalogSHA256')]
+        targets += [(self.env,'GITHUB_SHA','f'*40),(self.env,'GITHUB_RUN_ID','2')]
+        for target,key,bad in targets:
+            old=target[key];target[key]=bad
+            self.assertNotIn('bridgeNegativePost',self.detail())
+            self.assertEqual(self.detail(),self.without_record())
+            target[key]=old
+        for row in list(self.d['files']):
+            self.d['files'].append(dict(row));self.assertNotIn('bridgeNegativePost',self.detail());self.d['files'].pop()
+        self.r['binding']=dict(self.binding,nonce='drift');self.assertNotIn('bridgeNegativePost',self.detail());self.r['binding']=self.binding
+        for value in (None,[],{},dict(self.e,raw='SECRET')):
+            self.r['firstFrameDiagnostic']=value;self.assertNotIn('bridgeNegativePost',self.detail())
+        FirstFrameBoundary.setUp(self)
+        self.r.update(category='negative-post',bridgeNegativePost=dict(self.record));self.e['phase']='BRIDGE_NEGATIVE'
+        self.assertIn('firstFrameDiagnostic',self.detail());self.assertNotIn('bridgeNegativePost',self.detail())
+
 if __name__=='__main__':unittest.main(verbosity=2)

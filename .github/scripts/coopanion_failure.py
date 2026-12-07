@@ -451,3 +451,33 @@ def first_frame_detail_v2(gate,runtime,d):
         bounded=dict(child)
     validated['whalePreUploadSpan']={'schema':1,'CHILD':bounded}
     return validated
+
+# Remove ONLY the shader-build optional; the entire existing tex/context/PNG/draw reader runs first.
+_first_frame_detail_v2_before_shader_build_calls=first_frame_detail_v2
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or 'whaleShaderBuildCalls' not in e:return _first_frame_detail_v2_before_shader_build_calls(gate,runtime,d)
+    old=dict(e);record=old.pop('whaleShaderBuildCalls');projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=_first_frame_detail_v2_before_shader_build_calls(gate,projected,d)
+    if validated is None:return None
+    if type(record) is not dict or set(record)!={'schema','CHILD'} or type(record['schema']) is not int or record['schema']!=1:return None
+    child=record['CHILD']
+    if type(child) is not dict or type(child.get('observation')) is not str:return None
+    if child=={'observation':'NOT_OBSERVED'}:bounded=dict(child)
+    else:
+        if set(child)!={'observation','span'} or child['observation']!='OBSERVED':return None
+        if type(child['span']) is not str or child['span'] not in TICK_TRANSPORT_BUCKETS:return None
+        tick=validated.get('tickDelivery',{}).get('CHILD',{})
+        transport=validated.get('tickTransport',{}).get('CHILD',{})
+        draw=validated.get('whaleDrawSpan',{}).get('CHILD',{})
+        if any(x.get('observation')!='OBSERVED' for x in (tick,transport,draw)):return None
+        if not (tick.get('fault')=='CAUGHT' or tick.get('phase')=='FRAME_POSTED') or draw.get('outcome') not in {'R','T'}:return None
+        tex=validated.get('whaleTexImageCalls',{}).get('CHILD',{})
+        preupload=validated.get('whalePreUploadSpan',{}).get('CHILD',{})
+        if any(x.get('observation')!='OBSERVED' for x in (tex,preupload)):return None
+        figures=runtime.get('figures')
+        if type(figures) is not list or not figures or type(figures[-1]) is not dict or figures[-1].get('figureId')!='whale':return None
+        bounded=dict(child)
+    validated['whaleShaderBuildCalls']={'schema':1,'CHILD':bounded}
+    return validated

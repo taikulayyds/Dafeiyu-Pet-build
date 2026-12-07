@@ -554,4 +554,59 @@ class WhaleRasterCallDiagnostic(unittest.TestCase):
         self.e['whaleRasterCall']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}};self.rejected()
         self.e.pop('whaleRasterCall');self.assertEqual(self.detail(),prior)
 
+# Four context-attempt-only methods; inherited fixtures are public synthetic data.
+class WhaleContextAttemptDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    setUp=WhaleRasterCallDiagnostic.setUp
+    def test_context_01_twelve_codes_and_independent_optionals(self):
+        self.e.pop('whaleRasterCall');self.e.pop('whaleDrawEntry')
+        for exit in ('R','T'):
+            self.tick['CHILD'].update(phase='STEP_ENTER',fault='CAUGHT')
+            self.span['CHILD'].update(outcome='T',after='U')
+            for span in ('U','D0','D1','D2','D3','D4'):
+                record={'schema':1,'CHILD':{'observation':'OBSERVED','exit':exit,'span':span}}
+                self.e['whaleContextAttempt']=record
+                self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleContextAttempt'],record)
+        self.e['whaleContextAttempt']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}}
+        self.span['CHILD']={'observation':'NOT_OBSERVED'};self.r['figures'][-1]['figureId']='coo'
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleContextAttempt'],self.e['whaleContextAttempt'])
+    def test_context_02_exact_keys_types_and_schema(self):
+        good={'schema':1,'CHILD':{'observation':'OBSERVED','exit':'R','span':'D1'}}
+        for schema in (True,False,1.0,0,2,'1',None):
+            self.e['whaleContextAttempt']=dict(good,schema=schema);self.rejected()
+        for key in ('observation','exit','span'):
+            for v in (None,True,1,1.0,[],{},'raw','RD1'):
+                bad=copy.deepcopy(good);bad['CHILD'][key]=v;self.e['whaleContextAttempt']=bad;self.rejected()
+        for bad in (None,[],{},dict(good,TOP={}),dict(good,raw='SECRET'),{'schema':1,'CHILD':dict(good['CHILD'],rawms=1)},{'schema':1,'CHILD':{'observation':'NOT_OBSERVED','exit':'R'}}):
+            self.e['whaleContextAttempt']=bad;self.rejected()
+        FirstFrameBoundary.setUp(self);self.e['whaleContextAttempt']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}};self.rejected()
+    def test_context_03_complete_old_chain_and_cross_fields(self):
+        self.e['whaleContextAttempt']={'schema':1,'CHILD':{'observation':'OBSERVED','exit':'R','span':'D0'}}
+        targets=[(self.e,'sourceSHA256','f'*64),(self.e,'whaleRasterCall',{}),(self.e,'whaleDrawSpan',{}),(self.e,'tickDelivery',{}),(self.e,'tickTransport',{}),(self.e,'mainReturn',{}),(self.e,'whaleDrawEntry',{}),(self.e,'schema',1),(self.e['native'],'frames',True)]
+        targets += [(row,'sha256','f'*64) for row in self.d['files']]
+        for target,key,value in targets:
+            prior=target[key];target[key]=value;self.rejected();target[key]=prior
+        for key in ('tickDelivery','tickTransport','whaleDrawSpan'):
+            prior=self.e[key]['CHILD'];self.e[key]['CHILD']={'observation':'NOT_OBSERVED'};self.rejected();self.e[key]['CHILD']=prior
+        self.e['whaleContextAttempt']['CHILD']['exit']='T';self.rejected()
+        self.tick['CHILD'].update(phase='STEP_ENTER',fault='CAUGHT');self.rejected()
+        self.span['CHILD'].update(outcome='T',after='U')
+        self.assertIn('whaleContextAttempt',self.detail()['firstFrameDiagnostic'])
+        self.e['whaleContextAttempt']['CHILD']['exit']='R'
+        self.assertIn('whaleContextAttempt',self.detail()['firstFrameDiagnostic'])
+        self.tick['CHILD'].update(phase='STEP_RETURN',fault='NONE');self.rejected()
+        self.tick['CHILD'].update(phase='STEP_ENTER',fault='CAUGHT');self.r['figures'][-1]['figureId']='coo';self.rejected()
+    def test_context_04_absence_png_priority_and_bounded_failure(self):
+        import coopanion_failure as f
+        prior=self.detail()
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_before_context_attempt(self.g,self.r,self.d))
+        self.e['whaleContextAttempt']={'schema':1,'CHILD':{'observation':'OBSERVED','exit':'R','span':'D0'}}
+        actual=self.detail();actual['firstFrameDiagnostic'].pop('whaleContextAttempt');self.assertEqual(actual,prior)
+        self.assertIsNone(f._first_frame_detail_v2_before_context_attempt(self.g,self.r,self.d))
+        self.e['whaleContextAttempt']['CHILD']['span']='URL'
+        self.rejected();bad=self.detail();self.assertEqual(bad['apple_category'],'WK_GATE_FAILED');self.assertEqual(bad['runtimeCategory'],'stage-timeout')
+        self.e.pop('whaleContextAttempt');self.assertEqual(self.detail(),prior)
+
 if __name__=='__main__':unittest.main(verbosity=2)

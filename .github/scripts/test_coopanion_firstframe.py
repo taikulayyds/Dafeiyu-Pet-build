@@ -660,4 +660,61 @@ class WhaleTexImageCallsDiagnostic(unittest.TestCase):
             prior=self.detail();self.assertIn('firstFrameDiagnostic',prior);self.assertEqual(prior['bridgeNegativePost'],self.record)
             self.assertEqual(f._first_frame_detail_v2_before_tex_image_calls(self.g,dict(self.r,firstFrameDiagnostic={k:v for k,v in self.e.items() if k!='whaleTexImageCalls'}),self.d),{k:v for k,v in prior['firstFrameDiagnostic'].items() if k!='whaleTexImageCalls'})
 
+# Four new public-only methods; synthetic identities, no private imports.
+class WhalePreUploadSpanDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    setUp=WhaleRasterCallDiagnostic.setUp
+    def test_preupload_01_buckets_and_minimal_independent_gates(self):
+        self.e['whaleTexImageCalls']={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D1'}}
+        self.e['whalePreUploadSpan']={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D2'}}
+        self.e.pop('whaleRasterCall');self.e.pop('whaleDrawEntry')
+        self.e['phase']='COMMAND';self.e['native']['frames']=7
+        for bucket in ('U','D0','D1','D2','D3','D4'):
+            self.e['whalePreUploadSpan']['CHILD']['span']=bucket
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['whalePreUploadSpan'],self.e['whalePreUploadSpan'])
+        self.tick['CHILD'].update(phase='STEP_ENTER',fault='CAUGHT');self.span['CHILD'].update(outcome='T',after='U')
+        self.assertIn('whalePreUploadSpan',self.detail()['firstFrameDiagnostic'])
+        old=self.e.pop('whaleTexImageCalls');self.rejected();self.e['whaleTexImageCalls']=old
+        self.e['whaleTexImageCalls']['CHILD']={'observation':'NOT_OBSERVED'};self.rejected()
+        self.e['whalePreUploadSpan']['CHILD']={'observation':'NOT_OBSERVED'}
+        self.assertIn('whalePreUploadSpan',self.detail()['firstFrameDiagnostic'])
+    def test_preupload_02_exact_schema_types_enums_and_keys(self):
+        good={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D0'}}
+        self.e['whaleTexImageCalls']={'schema':1,'CHILD':{'observation':'OBSERVED','span':'U'}}
+        for schema in (True,False,1.0,0,2,'1',None):
+            self.e['whalePreUploadSpan']=dict(good,schema=schema);self.rejected()
+        for key in ('observation','span'):
+            for value in (None,True,1,1.0,[],{},'RD0','D5','URL'):
+                bad=copy.deepcopy(good);bad['CHILD'][key]=value;self.e['whalePreUploadSpan']=bad;self.rejected()
+        for bad in (None,[],{},dict(good,TOP={}),dict(good,raw='SECRET'),{'schema':1,'CHILD':dict(good['CHILD'],exit='R')},{'schema':1,'CHILD':dict(good['CHILD'],rawms=1)},{'schema':1,'CHILD':{'observation':'NOT_OBSERVED','span':'U'}}):
+            self.e['whalePreUploadSpan']=bad;self.rejected()
+    def test_preupload_03_complete_old_reader_and_terminal_cross_gates(self):
+        self.e['whaleTexImageCalls']={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D1'}}
+        self.e['whalePreUploadSpan']={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D4'}}
+        self.e['whaleContextAttempt']={'schema':1,'CHILD':{'observation':'OBSERVED','exit':'R','span':'D0'}}
+        targets=[(self.e,'sourceSHA256','f'*64),(self.e,'schema',1),(self.e,'whaleTexImageCalls',{}),(self.e,'whaleContextAttempt',{}),(self.e,'whaleRasterCall',{}),(self.e,'whaleDrawSpan',{}),(self.e,'tickDelivery',{}),(self.e,'tickTransport',{}),(self.e,'mainReturn',{}),(self.e,'whaleDrawEntry',{}),(self.e['native'],'frames',True)]
+        targets += [(r,'sha256','f'*64) for r in self.d['files']]
+        for target,key,value in targets:
+            old=target[key];target[key]=value;self.rejected();target[key]=old
+        for key in ('tickDelivery','tickTransport','whaleDrawSpan'):
+            old=self.e[key]['CHILD'];self.e[key]['CHILD']={'observation':'NOT_OBSERVED'};self.rejected();self.e[key]['CHILD']=old
+        self.tick['CHILD'].update(phase='STEP_RETURN',fault='NONE');self.rejected()
+        self.tick['CHILD'].update(phase='FRAME_POSTED',fault='NONE');self.r['figures'][-1]['figureId']='coo';self.rejected()
+    def test_preupload_04_absence_old_bytes_and_four_negative_cases(self):
+        import coopanion_failure as f
+        prior=self.detail()
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_before_pre_upload_span(self.g,self.r,self.d))
+        self.e['whalePreUploadSpan']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}}
+        actual=self.detail();actual['firstFrameDiagnostic'].pop('whalePreUploadSpan');self.assertEqual(actual,prior)
+        self.e['whalePreUploadSpan']=None;self.rejected()
+        for case in range(4):
+            BridgeNegativePostDiagnostic.setUp(self);self.record['negativeCase']=case
+            self.e['whalePreUploadSpan']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}}
+            actual=self.detail();self.assertEqual(actual['bridgeNegativePost'],self.record)
+            self.assertIn('firstFrameDiagnostic',actual)
+            old=dict(self.e);old.pop('whalePreUploadSpan')
+            self.assertEqual(f._first_frame_detail_v2_before_pre_upload_span(self.g,dict(self.r,firstFrameDiagnostic=old),self.d),{k:v for k,v in actual['firstFrameDiagnostic'].items() if k!='whalePreUploadSpan'})
+
 if __name__=='__main__':unittest.main(verbosity=2)

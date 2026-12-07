@@ -14,7 +14,7 @@ jobs:
     timeout-minutes: 18
     env:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-      SOURCE_SHA: db5dcafcf9dd9f1cf0f0b110f86342efad068364
+      SOURCE_SHA: 034fd24eb8c2639687bb09bf4ced7e1935b7c0ef
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

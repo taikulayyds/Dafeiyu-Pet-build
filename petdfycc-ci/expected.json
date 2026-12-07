@@ -2,8 +2,8 @@
   "branch": "test/petdfycc-pacfix-20261207-1220",
   "private_main": "8142598f9ec2df87f1f9213f7668edd74f49cd9e",
   "public_main": "ef4d74f241b1f39c469e03c34d18cab7ede18471",
-  "source_tree": "25ee1414b90fb59be75b85b45a5b35b710261528",
-  "source_sha": "db5dcafcf9dd9f1cf0f0b110f86342efad068364",
+  "source_tree": "78340e0a606a94a66b8ceca197aef949f0368cbc",
+  "source_sha": "034fd24eb8c2639687bb09bf4ced7e1935b7c0ef",
   "files": {
     "Info.plist": {
       "bytes": 626,
@@ -46,9 +46,9 @@
       "oid": "dc37440db9bac3a250608eeabf39f4e17607f705"
     },
     "build.py": {
-      "bytes": 6315,
-      "sha256": "cb5b2fb4e413dfee08f00bf3454ae941c486d719f2099f46f993e74317a0d8e1",
-      "oid": "8c33a29a84cc8fe6084e3c001f31865a60a86988"
+      "bytes": 7379,
+      "sha256": "052f81d6d842563c1848e2b3cfe4b02e4ffd70a5d8208226efc28d9bfe448c81",
+      "oid": "cbfc8095c25dc1885e6b636e2bfc90085a82b871"
     },
     "control": {
       "bytes": 328,

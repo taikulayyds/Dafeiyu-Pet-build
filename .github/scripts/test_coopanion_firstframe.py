@@ -609,4 +609,55 @@ class WhaleContextAttemptDiagnostic(unittest.TestCase):
         self.rejected();bad=self.detail();self.assertEqual(bad['apple_category'],'WK_GATE_FAILED');self.assertEqual(bad['runtimeCategory'],'stage-timeout')
         self.e.pop('whaleContextAttempt');self.assertEqual(self.detail(),prior)
 
+# Pure synthetic public fixtures: no private imports, files, or historical identity.
+class WhaleTexImageCallsDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    setUp=WhaleRasterCallDiagnostic.setUp
+    def test_tex_01_buckets_and_independent_optional_gates(self):
+        self.tex={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D1'}};self.e['whaleTexImageCalls']=self.tex
+        self.e.pop('whaleRasterCall');self.e.pop('whaleDrawEntry')
+        self.e['phase']='COMMAND';self.e['native']['frames']=9
+        for span in ('U','D0','D1','D2','D3','D4'):
+            self.tex['CHILD']['span']=span
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleTexImageCalls'],self.tex)
+        self.tick['CHILD'].update(phase='STEP_ENTER',fault='CAUGHT');self.span['CHILD'].update(outcome='T',after='U')
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleTexImageCalls'],self.tex)
+        self.tex['CHILD']={'observation':'NOT_OBSERVED'};self.span['CHILD']={'observation':'NOT_OBSERVED'};self.r['figures'][-1]['figureId']='coo'
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleTexImageCalls'],self.tex)
+    def test_tex_02_strict_schema_keys_types_null_and_no_raw(self):
+        self.tex={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D1'}};self.e['whaleTexImageCalls']=self.tex
+        good=copy.deepcopy(self.tex)
+        for schema in (True,False,1.0,0,2,'1',None):
+            self.e['whaleTexImageCalls']=dict(good,schema=schema);self.rejected()
+        for key in ('observation','span'):
+            for value in (None,True,1,1.0,[],{},'raw','RD0','D5'):
+                bad=copy.deepcopy(good);bad['CHILD'][key]=value;self.e['whaleTexImageCalls']=bad;self.rejected()
+        for bad in (None,[],{},dict(good,TOP={}),dict(good,raw='SECRET'),{'schema':1,'CHILD':dict(good['CHILD'],exit='R')},{'schema':1,'CHILD':dict(good['CHILD'],count=1)},{'schema':1,'CHILD':dict(good['CHILD'],rawms=1)},{'schema':1,'CHILD':{'observation':'NOT_OBSERVED','span':'U'}}):
+            self.e['whaleTexImageCalls']=bad;self.rejected()
+    def test_tex_03_entire_old_chain_and_terminal_required(self):
+        self.tex={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D1'}};self.e['whaleTexImageCalls']=self.tex
+        self.e['whaleContextAttempt']={'schema':1,'CHILD':{'observation':'OBSERVED','exit':'R','span':'D0'}}
+        targets=[(self.e,'sourceSHA256','f'*64),(self.e,'schema',1),(self.e,'whaleContextAttempt',{}),(self.e,'whaleRasterCall',{}),(self.e,'whaleDrawSpan',{}),(self.e,'tickDelivery',{}),(self.e,'tickTransport',{}),(self.e,'mainReturn',{}),(self.e,'whaleDrawEntry',{}),(self.e['native'],'frames',True)]
+        targets += [(r,'sha256','f'*64) for r in self.d['files']]
+        for target,key,value in targets:
+            old=target[key];target[key]=value;self.rejected();target[key]=old
+        for key in ('tickDelivery','tickTransport','whaleDrawSpan'):
+            old=self.e[key]['CHILD'];self.e[key]['CHILD']={'observation':'NOT_OBSERVED'};self.rejected();self.e[key]['CHILD']=old
+        self.tick['CHILD'].update(phase='STEP_RETURN',fault='NONE');self.rejected()
+        self.tick['CHILD'].update(phase='FRAME_POSTED',fault='NONE');self.r['figures'][-1]['figureId']='coo';self.rejected()
+    def test_tex_04_prefix_identity_and_four_void_preservation(self):
+        self.tex={'schema':1,'CHILD':{'observation':'OBSERVED','span':'D1'}};self.e['whaleTexImageCalls']=self.tex
+        import coopanion_failure as f
+        record=self.e.pop('whaleTexImageCalls');prior=self.detail()
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_before_tex_image_calls(self.g,self.r,self.d))
+        self.e['whaleTexImageCalls']=record
+        actual=self.detail();actual['firstFrameDiagnostic'].pop('whaleTexImageCalls');self.assertEqual(actual,prior)
+        self.e['whaleTexImageCalls']=None;self.rejected()
+        for case in range(4):
+            BridgeNegativePostDiagnostic.setUp(self);self.record['negativeCase']=case;self.e['whaleTexImageCalls']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}}
+            prior=self.detail();self.assertIn('firstFrameDiagnostic',prior);self.assertEqual(prior['bridgeNegativePost'],self.record)
+            self.assertEqual(f._first_frame_detail_v2_before_tex_image_calls(self.g,dict(self.r,firstFrameDiagnostic={k:v for k,v in self.e.items() if k!='whaleTexImageCalls'}),self.d),{k:v for k,v in prior['firstFrameDiagnostic'].items() if k!='whaleTexImageCalls'})
+
 if __name__=='__main__':unittest.main(verbosity=2)

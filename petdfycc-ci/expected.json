@@ -1,0 +1,99 @@
+{
+  "branch": "test/petdfycc-pacfix-20261207-1220",
+  "private_main": "8142598f9ec2df87f1f9213f7668edd74f49cd9e",
+  "public_main": "ef4d74f241b1f39c469e03c34d18cab7ede18471",
+  "source_tree": "25ee1414b90fb59be75b85b45a5b35b710261528",
+  "source_sha": "db5dcafcf9dd9f1cf0f0b110f86342efad068364",
+  "files": {
+    "Info.plist": {
+      "bytes": 626,
+      "sha256": "7d46887eefc3bee8f083b147e71d36223863e8ead388dc6623ab9726b55b63f2",
+      "oid": "1cc2eade8fd5e4f735e486236a1440c13a2a4050"
+    },
+    "PetDFYCCControlCenter.h": {
+      "bytes": 442,
+      "sha256": "31c86d6a3a87abbaa6ad30a7f5299f6bae49e1458099504465cce53ac885817d",
+      "oid": "9657c18f8f3cd70aabea9a21b14dd121b62b2b12"
+    },
+    "PetDFYCCModule.m": {
+      "bytes": 2509,
+      "sha256": "29d7edb4a0a2d8d85236c0cbb993a064567e5bad00e89236eeffc98a5f5eddd2",
+      "oid": "8f83a5c41fc9381a67a2b3ad631ba45d72645ca4"
+    },
+    "Resources/DeepSeek.pdf": {
+      "bytes": 2284,
+      "sha256": "055a180f7bde8ffbf4ab125043bdf77af7cf22639438f57a37fda28901050e0a",
+      "oid": "83e4918b3f1186f1af89b573512ccc0ebf2ef2aa"
+    },
+    "Resources/Info.plist": {
+      "bytes": 626,
+      "sha256": "e8273ea2f483e2dc1086e41cbb4e93b34db9bc8966f61592019c5922b623a025",
+      "oid": "66166bafe82eed1a0965cfd650259fffaf0a19be"
+    },
+    "Resources/icon.png": {
+      "bytes": 1066,
+      "sha256": "9ef078a38a70ee39b8a863a3f0ad6e2e07c2434cd180984fd5e44ac1ea5b62af",
+      "oid": "8c842806c7155d8f83602188b6fd13bd52e1e3e2"
+    },
+    "Resources/icon@2x.png": {
+      "bytes": 2342,
+      "sha256": "49bd3701dcabab35e7cec2e92937f3d97e7544613807d9d9fa23e1130282c913",
+      "oid": "5b8eab3f5c409e2b44288f3c4efb71d649e01587"
+    },
+    "Resources/icon@3x.png": {
+      "bytes": 3693,
+      "sha256": "49a6a4c010d42e9c735cfc32c74d22b451c780f9de23b0b6aed399d037155734",
+      "oid": "dc37440db9bac3a250608eeabf39f4e17607f705"
+    },
+    "build.py": {
+      "bytes": 6315,
+      "sha256": "cb5b2fb4e413dfee08f00bf3454ae941c486d719f2099f46f993e74317a0d8e1",
+      "oid": "8c33a29a84cc8fe6084e3c001f31865a60a86988"
+    },
+    "control": {
+      "bytes": 328,
+      "sha256": "9eeef268e3fc70e62cf027ed2e2f3931b4c9125683f3c3edf04919ed4db3b216",
+      "oid": "be373b12769c0a2c844f6cdee5a19121c9b5bfee"
+    },
+    "original-resources.json": {
+      "bytes": 424,
+      "sha256": "b450e7242a1488c67d7b4adcee06a069754116901ff0602336c7bb36cc3a7d94",
+      "oid": "e9b8d3d86c78e1020c70c122abfc3845efb14c15"
+    },
+    "stubs/ControlCenterUIKit.framework/ControlCenterUIKit.tbd": {
+      "bytes": 253,
+      "sha256": "a7c65f72d3fb51a7d0870a555eb1254c746122fa6cae480a1693ac86ad0845d2",
+      "oid": "cbad934217f6477ffc4d322cdbba5cfcb9b85c2c"
+    },
+    "tests/README.md": {
+      "bytes": 4909,
+      "sha256": "4fde84a13c50da5d61044c78811f096308ea9d9b904c30e521ef42c7a4354f90",
+      "oid": "91f32d64f2a875a0ee3b7746bf0a92a6cf52c173"
+    },
+    "tests/harness.m": {
+      "bytes": 19807,
+      "sha256": "67996c74b7c62d3e8851f0dfadd3944e9e6ec837e7a1a0ee5a8a6a955730b7bd",
+      "oid": "daeae212480a7ec41573a73e61560c4ac22ff1d9"
+    },
+    "tests/include/UIKit/UIKit.h": {
+      "bytes": 892,
+      "sha256": "a72e5fab362ac4335d783247b858931987f77cb4f921ec3abd3ff42c1760b453",
+      "oid": "f3e7f1e02c8307ae93db94e3b44d3d2623678193"
+    },
+    "tests/overrides.h": {
+      "bytes": 1091,
+      "sha256": "034a4eafe3e597afbec89897b6ac9c6d0407351021195c6d2a42c7b74197d28f",
+      "oid": "e487e27ba64cfd8dedeb3abc2844e9e030e257d0"
+    },
+    "tests/run-macos.sh": {
+      "bytes": 1324,
+      "sha256": "fa194cffa08bbdca463f6409be9f8fe138648abbd1f19cfefe0892941500e564",
+      "oid": "0471d127f8d4134ba2eeeff059b21a65b045e05a"
+    },
+    "verify_binary.py": {
+      "bytes": 7514,
+      "sha256": "8e403e8d0186d6b58c1474b99b99353e723348a8f5c4c9cb93f908e68ad52a3f",
+      "oid": "7d5ec93b5232a84bafa044cb23c1bd1c16cff6f0"
+    }
+  }
+}

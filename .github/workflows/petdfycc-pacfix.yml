@@ -1,0 +1,44 @@
+name: PetDFYCC authenticated class repair
+on:
+  push:
+    branches: [ 'test/petdfycc-pacfix-20261207-1220' ]
+permissions:
+  contents: read
+concurrency:
+  group: petdfycc-pacfix-20261207-1220
+  cancel-in-progress: false
+jobs:
+  apple-build:
+    if: github.repository == 'taikulayyds/Dafeiyu-Pet-build' && github.ref == 'refs/heads/test/petdfycc-pacfix-20261207-1220'
+    runs-on: macos-15
+    timeout-minutes: 18
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      SOURCE_SHA: db5dcafcf9dd9f1cf0f0b110f86342efad068364
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify and fetch exact private source
+        env:
+          SOURCE_REPO_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 petdfycc-ci/fetch_source.py
+      - name: Native behavior tests and authenticated device build
+        run: python3 private-source/build.py
+      - name: Recheck repository boundaries
+        env:
+          SOURCE_REPO_TOKEN: ${{ secrets.SOURCE_REPO_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 petdfycc-ci/fetch_source.py --check-only
+      - name: Upload only package and sanitized receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: petdfycc-1.0.5-${{ github.run_id }}
+          path: |
+            private-source/out/*.deb
+            private-source/out/*.json
+            ci-status/*.json
+          if-no-files-found: error
+          retention-days: 7

@@ -429,4 +429,70 @@ class BridgeNegativePostDiagnostic(unittest.TestCase):
         self.r.update(category='negative-post',bridgeNegativePost=dict(self.record));self.e['phase']='BRIDGE_NEGATIVE'
         self.assertIn('firstFrameDiagnostic',self.detail());self.assertNotIn('bridgeNegativePost',self.detail())
 
+# Four independent synthetic draw-span methods; no private tree, environment or file input.
+class WhaleDrawSpanDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    def setUp(self):
+        WhaleDrawEntryDiagnostic.setUp(self)
+        self.tick['CHILD']={'observation':'OBSERVED','phase':'FRAME_POSTED','fault':'NONE'}
+        self.span={'schema':1,'CHILD':{'observation':'OBSERVED','outcome':'R','before':'D0','inside':'D4','after':'D0'}}
+        self.e['whaleDrawSpan']=self.span
+    def test_span_01_finite_projection_outcomes_and_not_observed(self):
+        child=self.span['CHILD']
+        for key in ('before','inside','after'):
+            for value in ('U','D0','D1','D2','D3','D4'):
+                child[key]=value;self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleDrawSpan'],self.span)
+        for outcome in ('E','R','T'):
+            self.tick['CHILD'].update(phase='STEP_ENTER',fault='CAUGHT')
+            child.update(outcome=outcome,before='D1',inside='U' if outcome=='E' else 'D4',after='U')
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleDrawSpan'],self.span)
+        self.span['CHILD']={'observation':'NOT_OBSERVED'}
+        self.e['whaleDrawEntry']['CHILD']={'observation':'NOT_OBSERVED'}
+        self.tick['CHILD']={'observation':'NOT_OBSERVED'};self.transport['CHILD']={'observation':'NOT_OBSERVED'}
+        self.r['figures'][-1]['figureId']='coo'
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleDrawSpan'],self.span)
+    def test_span_02_exact_keys_types_pairing_and_scope(self):
+        good=copy.deepcopy(self.span)
+        for key,values in {'schema':(True,False,0,2,1.0,'1',None,[])}.items():
+            for value in values:self.e['whaleDrawSpan']=dict(good,**{key:value});self.rejected()
+        for key in ('observation','outcome','before','inside','after'):
+            for value in (True,1,1.0,None,[],{},'raw/path'):
+                record=copy.deepcopy(good);record['CHILD'][key]=value;self.e['whaleDrawSpan']=record;self.rejected()
+        for record in (None,[],{},'raw',dict(good,TOP={}),dict(good,raw='SECRET'),{'schema':1,'CHILD':{'observation':'NOT_OBSERVED','inside':'U'}}):
+            self.e['whaleDrawSpan']=record;self.rejected()
+        for outcome,inside,after in [('E','D0','U'),('E','U','D0'),('T','D0','D0'),('T','U','U'),('E','U','U')]:
+            record=copy.deepcopy(good);record['CHILD'].update(outcome=outcome,inside=inside,after=after);self.e['whaleDrawSpan']=record;self.rejected()
+        self.e['whaleDrawSpan']=copy.deepcopy(good);self.e['whaleDrawSpan']['CHILD']['rawms']=3500;self.rejected()
+        self.e['whaleDrawSpan']=copy.deepcopy(good)
+        for figure in ('coo','claude-chan','gpt-chan','gemini-chan','grok-chan'):
+            self.r['figures'][-1]['figureId']=figure;self.rejected()
+        self.r['figures'][-1]['figureId']='whale'
+        for child in ({'observation':'NOT_OBSERVED'},{'observation':'OBSERVED','phase':'STEP_RETURN','fault':'NONE'}):
+            self.tick['CHILD']=child;self.rejected()
+        self.tick['CHILD']={'observation':'OBSERVED','phase':'FRAME_POSTED','fault':'NONE'}
+        self.transport['CHILD']={'observation':'NOT_OBSERVED'};self.rejected()
+    def test_span_03_full_old_identity_and_manifest_gates(self):
+        targets=[(self.e,'sourceSHA256','f'*64),(self.binding,'sourceLockSHA256','f'*64),(self.e,'schema',1),(self.e,'tickDelivery',{}),(self.e,'mainReturn',{}),(self.e,'tickTransport',{}),(self.e,'whaleDrawEntry',{}),(self.e['native'],'frames',True),(self.e,'closeReason','raw'),(self.e,'cache',{})]
+        targets += [(self.e['fixtureSHA256'],k,'f'*64) for k in self.e['fixtureSHA256']]
+        targets += [(row,'sha256','f'*64) for row in self.d['files']]
+        for target,key,bad in targets:
+            old=target[key];target[key]=bad;self.rejected();target[key]=old
+        self.d['files'].append(dict(self.d['files'][0]));self.rejected();self.d['files'].pop()
+        self.env['GITHUB_SHA']='f'*40;self.assertEqual(self.detail(),{})
+    def test_span_04_absence_old_reader_and_negative_optional_unchanged(self):
+        import coopanion_failure as f
+        record=self.e.pop('whaleDrawSpan')
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_before_draw_span(self.g,self.r,self.d))
+        prior=self.detail();self.e['whaleDrawSpan']=record
+        self.assertIsNone(f._first_frame_detail_v2_before_draw_span(self.g,self.r,self.d))
+        actual=self.detail();actual['firstFrameDiagnostic'].pop('whaleDrawSpan');self.assertEqual(actual,prior)
+        for name in ('test_negative_01_all_cases_and_domain_code_pairs','test_negative_02_malformed_drops_only_new_optional','test_negative_03_absence_preserves_old_output_bytes','test_negative_04_complete_old_scope_identity_and_manifest_required'):
+            method=getattr(BridgeNegativePostDiagnostic,name)
+            case=BridgeNegativePostDiagnostic(name);case.setUp();method(case)
+        FirstFrameBoundary.setUp(self);prior=self.detail()
+        self.e['whaleDrawSpan']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}};self.rejected()
+        self.e.pop('whaleDrawSpan');self.assertEqual(self.detail(),prior)
+
 if __name__=='__main__':unittest.main(verbosity=2)

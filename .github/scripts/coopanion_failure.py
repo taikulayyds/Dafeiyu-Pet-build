@@ -303,3 +303,38 @@ def bridge_negative_post_detail(runtime,validated_first):
         if code not in {'UNKNOWN','PROCESS_TERMINATED','WEBVIEW_INVALIDATED','JS_EXCEPTION','RESULT_UNSUPPORTED','INVALID_FRAME_TARGET','JS_APP_BOUND_DOMAIN','OTHER_WK'}:return None
     elif domain!='OTHER' or code!='NOT_WK':return None
     return {'schema':1,'negativeCase':record['negativeCase'],'domainBucket':domain,'codeBucket':code}
+
+def _whale_draw_span_valid(x):
+    if type(x) is not dict or set(x)!={"outcome","before","inside","after"}:return False
+    if type(x["outcome"]) is not str or x["outcome"] not in {"E","R","T"}:return False
+    if any(type(x[k]) is not str or x[k] not in {"U","D0","D1","D2","D3","D4"} for k in ("before","inside","after")):return False
+    if x["outcome"]=="E" and (x["inside"]!="U" or x["after"]!="U"):return False
+    if x["outcome"]=="T" and x["after"]!="U":return False
+    return True
+
+# Preserve the complete published reader, including safe_detail negative-post.
+_first_frame_detail_v2_before_draw_span=first_frame_detail_v2
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or 'whaleDrawSpan' not in e:return _first_frame_detail_v2_before_draw_span(gate,runtime,d)
+    old=dict(e);record=old.pop('whaleDrawSpan');projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=_first_frame_detail_v2_before_draw_span(gate,projected,d)
+    if validated is None:return None
+    if type(record) is not dict or set(record)!={'schema','CHILD'} or type(record['schema']) is not int or record['schema']!=1:return None
+    child=record['CHILD']
+    if type(child) is not dict or type(child.get('observation')) is not str:return None
+    if child=={'observation':'NOT_OBSERVED'}:bounded=dict(child)
+    else:
+        if set(child)!={'observation','outcome','before','inside','after'} or child.get('observation')!='OBSERVED':return None
+        value={k:v for k,v in child.items() if k!='observation'}
+        if not _whale_draw_span_valid(value):return None
+        tick=validated.get('tickDelivery',{}).get('CHILD',{});transport=validated.get('tickTransport',{}).get('CHILD',{})
+        if tick.get('observation')!='OBSERVED' or transport.get('observation')!='OBSERVED':return None
+        if not (tick.get('fault')=='CAUGHT' or tick.get('phase')=='FRAME_POSTED'):return None
+        if tick.get('fault')=='NONE' and value['outcome']!='R':return None
+        figures=runtime.get('figures')
+        if type(figures) is not list or not figures or type(figures[-1]) is not dict or figures[-1].get('figureId')!='whale':return None
+        bounded=dict(child)
+    validated['whaleDrawSpan']={'schema':1,'CHILD':bounded}
+    return validated

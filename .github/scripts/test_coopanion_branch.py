@@ -18,7 +18,7 @@ class FetchBranchGate(unittest.TestCase):
   self.fail('Expected fail-closed or controlled synthetic stop')
  def test_exact_new_branch_zero_runs_before_contents(self):
   calls,e,stop=self.probe();self.assertIs(e,stop);self.assertEqual(len(calls),3)
-  self.assertEqual(calls[1],'https://api.github.com/repos/'+c.REPO+'/actions/runs?branch=test%2Fcoopanion-wk-negevalresult-20261207&per_page=1')
+  self.assertEqual(calls[1],'https://api.github.com/repos/'+c.REPO+'/actions/runs?branch=test%2Fcoopanion-wk-pngspan-20261207&per_page=1')
   self.assertIn('/contents/CoopanionSource/',calls[2])
  def test_enabled_workflow_still_rejected(self):
   calls,e,_=self.probe(state='active');self.assertIsInstance(e,c.Gate);self.assertEqual(len(calls),1)

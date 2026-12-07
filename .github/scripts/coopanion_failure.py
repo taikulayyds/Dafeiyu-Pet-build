@@ -338,3 +338,31 @@ def first_frame_detail_v2(gate,runtime,d):
         bounded=dict(child)
     validated['whaleDrawSpan']={'schema':1,'CHILD':bounded}
     return validated
+
+# Strip only the new optional, then call the COMPLETE current schema-2 reader.
+_first_frame_detail_v2_before_raster_call=first_frame_detail_v2
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or 'whaleRasterCall' not in e:return _first_frame_detail_v2_before_raster_call(gate,runtime,d)
+    old=dict(e);record=old.pop('whaleRasterCall');projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=_first_frame_detail_v2_before_raster_call(gate,projected,d)
+    if validated is None:return None
+    if type(record) is not dict or set(record)!={'schema','CHILD'} or type(record['schema']) is not int or record['schema']!=1:return None
+    child=record['CHILD']
+    if type(child) is not dict or type(child.get('observation')) is not str:return None
+    if child=={'observation':'NOT_OBSERVED'}:bounded=dict(child)
+    else:
+        if set(child)!={'observation','exit','span'} or child['observation']!='OBSERVED':return None
+        if type(child['exit']) is not str or child['exit'] not in {'R','T'} or type(child['span']) is not str or child['span'] not in TICK_TRANSPORT_BUCKETS:return None
+        tick=validated.get('tickDelivery',{}).get('CHILD',{})
+        transport=validated.get('tickTransport',{}).get('CHILD',{})
+        draw=validated.get('whaleDrawSpan',{}).get('CHILD',{})
+        if any(x.get('observation')!='OBSERVED' for x in (tick,transport,draw)):return None
+        if not (tick.get('fault')=='CAUGHT' or tick.get('phase')=='FRAME_POSTED'):return None
+        if tick.get('fault')=='NONE' and child['exit']!='R':return None
+        figures=runtime.get('figures')
+        if type(figures) is not list or not figures or type(figures[-1]) is not dict or figures[-1].get('figureId')!='whale':return None
+        bounded=dict(child)
+    validated['whaleRasterCall']={'schema':1,'CHILD':bounded}
+    return validated

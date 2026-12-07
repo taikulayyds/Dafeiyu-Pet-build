@@ -495,4 +495,63 @@ class WhaleDrawSpanDiagnostic(unittest.TestCase):
         self.e['whaleDrawSpan']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}};self.rejected()
         self.e.pop('whaleDrawSpan');self.assertEqual(self.detail(),prior)
 
+# Four PNG-only synthetic methods; no private source or environment dependency.
+class WhaleRasterCallDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    rejected=FirstFrameBoundary.rejected
+    baseline=FirstFrameBoundary.baseline
+    def setUp(self):
+        WhaleDrawSpanDiagnostic.setUp(self)
+        self.raster={'schema':1,'CHILD':{'observation':'OBSERVED','exit':'R','span':'D0'}}
+        self.e['whaleRasterCall']=self.raster
+    def test_png_01_finite_projection_and_independent_exit(self):
+        for span in ('U','D0','D1','D2','D3','D4'):
+            self.raster['CHILD']['span']=span
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleRasterCall'],self.raster)
+        self.tick['CHILD'].update(phase='STEP_ENTER',fault='CAUGHT')
+        self.span['CHILD'].update(outcome='T',after='U')
+        for exit in ('R','T'):
+            self.raster['CHILD']['exit']=exit
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleRasterCall'],self.raster)
+        self.e['whaleRasterCall']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}}
+        self.span['CHILD']={'observation':'NOT_OBSERVED'}
+        self.e['whaleDrawEntry']['CHILD']={'observation':'NOT_OBSERVED'}
+        self.r['figures'][-1]['figureId']='coo'
+        self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleRasterCall'],self.e['whaleRasterCall'])
+    def test_png_02_strict_keys_types_and_terminal(self):
+        good=copy.deepcopy(self.raster)
+        for key,values in {'schema':(True,1.0,0,2,'1',None)}.items():
+            for value in values:self.e['whaleRasterCall']=dict(good,**{key:value});self.rejected()
+        for key in ('observation','exit','span'):
+            for value in (None,True,1,1.0,[],{},'raw'):
+                bad=copy.deepcopy(good);bad['CHILD'][key]=value;self.e['whaleRasterCall']=bad;self.rejected()
+        for bad in (None,[],{},dict(good,TOP={}),dict(good,raw='SECRET'),{'schema':1,'CHILD':dict(good['CHILD'],rawms=3)}, {'schema':1,'CHILD':{'observation':'NOT_OBSERVED','span':'U'}}):
+            self.e['whaleRasterCall']=bad;self.rejected()
+        self.e['whaleRasterCall']=good
+        good['CHILD']['exit']='T';self.rejected();good['CHILD']['exit']='R'
+        self.tick['CHILD'].update(phase='STEP_RETURN',fault='NONE');self.rejected()
+    def test_png_03_complete_old_reader_required(self):
+        targets=[(self.e,'sourceSHA256','f'*64),(self.binding,'sourceLockSHA256','f'*64),(self.e,'schema',1),(self.e,'tickDelivery',{}),(self.e,'mainReturn',{}),(self.e,'tickTransport',{}),(self.e,'whaleDrawEntry',{}),(self.e,'whaleDrawSpan',{}),(self.e['native'],'frames',True),(self.e,'cache',{}),(self.e,'closeReason','raw')]
+        targets += [(row,'sha256','f'*64) for row in self.d['files']]
+        targets += [(self.e['fixtureSHA256'],key,'f'*64) for key in self.e['fixtureSHA256']]
+        for target,key,value in targets:
+            prior=target[key];target[key]=value;self.rejected();target[key]=prior
+        for key in ('tickDelivery','tickTransport','whaleDrawSpan'):
+            prior=self.e[key]['CHILD'];self.e[key]['CHILD']={'observation':'NOT_OBSERVED'};self.rejected();self.e[key]['CHILD']=prior
+        self.r['figures'][-1]['figureId']='coo';self.rejected()
+        self.r['figures'][-1]['figureId']='whale';self.env['GITHUB_SHA']='f'*40;self.assertEqual(self.detail(),{})
+    def test_png_04_absence_old_bytes_and_bad_optional_still_failure(self):
+        import coopanion_failure as f
+        record=self.e.pop('whaleRasterCall');prior=self.detail()
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_before_raster_call(self.g,self.r,self.d))
+        self.e['whaleRasterCall']=record
+        self.assertIsNone(f._first_frame_detail_v2_before_raster_call(self.g,self.r,self.d))
+        actual=self.detail();actual['firstFrameDiagnostic'].pop('whaleRasterCall');self.assertEqual(actual,prior)
+        self.e['whaleRasterCall']={'schema':1,'CHILD':{'observation':'OBSERVED','exit':'R','span':'URL'}}
+        bad=self.detail();self.assertNotIn('firstFrameDiagnostic',bad)
+        self.assertEqual(bad['apple_category'],'WK_GATE_FAILED');self.assertEqual(bad['runtimeCategory'],self.r['category'])
+        FirstFrameBoundary.setUp(self);prior=self.detail()
+        self.e['whaleRasterCall']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}};self.rejected()
+        self.e.pop('whaleRasterCall');self.assertEqual(self.detail(),prior)
+
 if __name__=='__main__':unittest.main(verbosity=2)

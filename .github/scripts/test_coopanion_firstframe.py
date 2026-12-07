@@ -296,4 +296,62 @@ class TickTransportDiagnostic(unittest.TestCase):
         self.assertEqual(self.detail()['firstFrameDiagnostic']['mainReturn'],self.main)
         self.assertEqual(self.detail()['firstFrameDiagnostic']['tickDelivery'],self.tick)
 
+# Four synthetic-only draw-entry methods; the original 89 assertions remain unchanged.
+class WhaleDrawEntryDiagnostic(unittest.TestCase):
+    detail=FirstFrameBoundary.detail
+    baseline=FirstFrameBoundary.baseline
+    rejected=FirstFrameBoundary.rejected
+    def setUp(self):
+        TickTransportDiagnostic.setUp(self)
+        self.r['figures'][-1]['figureId']='whale'
+        self.tick['CHILD']={'observation':'OBSERVED','phase':'STEP_ENTER','fault':'NONE'}
+        self.draw={'schema':1,'CHILD':{'observation':'OBSERVED','phase':'DRAW_ENTER'}}
+        self.e['whaleDrawEntry']=self.draw
+    def test_draw_01_exact_projection_and_finite_states(self):
+        for phase in ('STEP_ENTER','STEP_RETURN','LAYOUT_RETURN','LAYOUT_VALIDATED','EFFECTS_VALIDATED','FRAME_POSTED'):
+            self.tick['CHILD']['phase']=phase
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleDrawEntry'],self.draw)
+        self.draw['CHILD']={'observation':'NOT_OBSERVED'}
+        for figure in ('coo','whale','claude-chan','gpt-chan','gemini-chan','grok-chan'):
+            self.r['figures'][-1]['figureId']=figure
+            self.assertEqual(self.detail()['firstFrameDiagnostic']['whaleDrawEntry'],self.draw)
+    def test_draw_02_exact_keys_types_and_values(self):
+        for value in (None,[],{},'raw',{'schema':1}, {'schema':True,'CHILD':{'observation':'NOT_OBSERVED'}}):
+            self.e['whaleDrawEntry']=value;self.rejected()
+        self.e['whaleDrawEntry']=self.draw
+        for target,key,values in ((self.draw,'schema',[True,0,2,1.0,'1',None]),(self.draw['CHILD'],'observation',[True,None,1,[], 'raw']),(self.draw['CHILD'],'phase',[True,None,1,[], 'STEP_ENTER'])):
+            old=target[key]
+            for value in values:target[key]=value;self.rejected()
+            target[key]=old
+        for target in (self.draw,self.draw['CHILD']):
+            target['raw']='NEVER_EXPOSE';self.rejected();del target['raw']
+        self.draw['CHILD']={'observation':'NOT_OBSERVED','phase':'DRAW_ENTER'};self.rejected()
+    def test_draw_03_whale_phase_and_all_old_gates(self):
+        for figure in ('coo','claude-chan','gpt-chan','gemini-chan','grok-chan'):
+            self.r['figures'][-1]['figureId']=figure;self.rejected()
+        self.r['figures'][-1]['figureId']='whale'
+        self.tick['CHILD']={'observation':'NOT_OBSERVED'};self.rejected()
+        self.tick['CHILD']={'observation':'OBSERVED','phase':'TICK_ACCEPTED','fault':'NONE'};self.rejected()
+        self.tick['CHILD']['phase']='STEP_ENTER'
+        for target,key in ((self.e,'sourceSHA256'),(self.binding,'sourceLockSHA256'),(self.d['files'][0],'sha256')):
+            old=target[key];target[key]='f'*64;self.rejected();target[key]=old
+        for key in self.e['fixtureSHA256']:
+            old=self.e['fixtureSHA256'][key];self.e['fixtureSHA256'][key]='f'*64;self.rejected();self.e['fixtureSHA256'][key]=old
+        for target,key,bad in ((self.e,'tickDelivery',{}),(self.e,'mainReturn',{}),(self.e,'tickTransport',{}),(self.e['native'],'frames',True),(self.e,'closeReason','raw')):
+            old=target[key];target[key]=bad;self.rejected();target[key]=old
+        self.binding['nonce']='drift';self.assertNotIn('firstFrameDiagnostic',self.detail())
+        self.env['GITHUB_SHA']='f'*40;self.assertEqual(self.detail(),{})
+    def test_draw_04_absence_schema1_and_old_reader_rejection(self):
+        import coopanion_failure as f
+        record=self.e.pop('whaleDrawEntry')
+        self.assertEqual(f.first_frame_detail_v2(self.g,self.r,self.d),f._first_frame_detail_v2_tick_transport(self.g,self.r,self.d))
+        self.e['whaleDrawEntry']=record
+        self.assertIsNone(f._first_frame_detail_v2_tick_transport(self.g,self.r,self.d))
+        actual=self.detail()['firstFrameDiagnostic']
+        for key in ('tickDelivery','mainReturn','tickTransport'):self.assertEqual(actual[key],self.e[key])
+        FirstFrameBoundary.setUp(self)
+        prior=self.detail()
+        self.assertEqual(prior['firstFrameDiagnostic']['schema'],1)
+        self.e['whaleDrawEntry']={'schema':1,'CHILD':{'observation':'NOT_OBSERVED'}};self.rejected()
+
 if __name__=='__main__':unittest.main(verbosity=2)

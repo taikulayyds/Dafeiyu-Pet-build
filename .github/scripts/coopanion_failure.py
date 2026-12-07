@@ -262,3 +262,25 @@ def first_frame_detail_v2(gate,runtime,d):
         if top['cut']=='SUCCESS' and main.get('observation')=='OBSERVED':return None
     validated['tickTransport']={'schema':1,'TOP':top,'CHILD':child}
     return validated
+
+# Capture the complete published reader, including tickDelivery/mainReturn/tickTransport.
+_first_frame_detail_v2_tick_transport = first_frame_detail_v2
+def first_frame_detail_v2(gate,runtime,d):
+    if type(runtime) is not dict:return None
+    e=runtime.get('firstFrameDiagnostic')
+    if type(e) is not dict or 'whaleDrawEntry' not in e:return _first_frame_detail_v2_tick_transport(gate,runtime,d)
+    old=dict(e);record=old.pop('whaleDrawEntry');projected=dict(runtime);projected['firstFrameDiagnostic']=old
+    validated=_first_frame_detail_v2_tick_transport(gate,projected,d)
+    if validated is None or type(record) is not dict or set(record)!={'schema','CHILD'} or type(record.get('schema')) is not int or record['schema']!=1:return None
+    child=record['CHILD']
+    if type(child) is not dict or type(child.get('observation')) is not str:return None
+    if child=={'observation':'NOT_OBSERVED'}:bounded=dict(child)
+    elif set(child)=={'observation','phase'} and child['observation']=='OBSERVED' and type(child['phase']) is str and child['phase']=='DRAW_ENTER':
+        figures=runtime.get('figures')
+        if type(figures) is not list or not figures or type(figures[-1]) is not dict or figures[-1].get('figureId')!='whale':return None
+        tick=validated.get('tickDelivery',{}).get('CHILD',{})
+        if tick.get('observation')!='OBSERVED' or tick.get('phase') not in {'STEP_ENTER','STEP_RETURN','LAYOUT_RETURN','LAYOUT_VALIDATED','EFFECTS_VALIDATED','FRAME_POSTED'}:return None
+        bounded=dict(child)
+    else:return None
+    validated['whaleDrawEntry']={'schema':1,'CHILD':bounded}
+    return validated
